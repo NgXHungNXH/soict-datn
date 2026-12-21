@@ -1,0 +1,493 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum SystemRole {
+  ADMIN
+  ADVISOR
+  STUDENT
+}
+
+enum ProjectType {
+  INDIVIDUAL
+  GROUP
+}
+
+enum ProjectCategory {
+  PROJECT_1
+  PROJECT_2
+  PROJECT_3
+  DATN
+  BAI_TAP_LON
+}
+
+enum MemberRole {
+  SOLO
+  LEADER
+  MEMBER
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  REVIEW
+  DONE
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum ReportStatus {
+  SUBMITTED
+  APPROVED
+  REVISION_REQUESTED
+}
+
+enum AppointmentMode {
+  ONLINE
+  OFFLINE
+}
+
+enum AppointmentStatus {
+  PENDING
+  CONFIRMED
+  RESCHEDULE_REQUESTED
+  CANCELLED
+  COMPLETED
+}
+
+enum ClassPhase {
+  EXERCISES
+  TOPIC_REGISTRATION
+  IN_PROGRESS
+}
+
+enum RegistrationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum ClassNoticeType {
+  SUBMISSION_REQ
+  MATERIAL
+}
+
+model User {
+  id           String     @id @default(cuid())
+  email        String     @unique
+  passwordHash String
+  fullName     String
+  studentCode  String?
+  role         SystemRole @default(STUDENT)
+  avatarUrl    String?
+  isActive     Boolean    @default(true)
+  mustChangePassword Boolean @default(false)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  advisedClasses  ProjectClass[]    @relation("ClassAdvisor")
+  advisedProjects Project[]         @relation("ProjectAdvisor")
+  enrollments     ClassEnrollment[] @relation("StudentEnrollments")
+  memberships     ProjectMember[]
+  assignedTasks   Task[]          @relation("TaskAssignee")
+  createdTasks    Task[]          @relation("TaskCreator")
+  attachments     Attachment[]
+  comments        Comment[]
+  weeklyReports   WeeklyReport[]
+  appointments    Appointment[]   @relation("AppointmentCreator")
+  messages              Message[]
+  notifications         Notification[]
+  auditLogs             AuditLog[]
+  createdAssignments    ClassAssignment[]       @relation("AssignmentCreator")
+  assignmentSubmissions AssignmentSubmission[]  @relation("StudentSubmissions")
+  topicRegistrations    TopicRegistration[]     @relation("RegistrationSubmitter")
+  createdNotices        ClassNotice[]           @relation("NoticeCreator")
+  noticeSubmissions     ClassNoticeSubmission[] @relation("NoticeSubmissions")
+}
+
+model Course {
+  id          String         @id @default(cuid())
+  code        String         @unique
+  name        String
+  semester    String
+  description String?
+  createdAt   DateTime       @default(now())
+  classes     ProjectClass[]
+}
+
+model ProjectClass {
+  id              String              @id @default(cuid())
+  code            String?
+  name            String
+  semester        String              @default("2026.1")
+  courseId        String
+  advisorId       String
+  defaultCategory ProjectCategory     @default(DATN)
+  phase           ClassPhase          @default(TOPIC_REGISTRATION)
+  topicsPublished Boolean             @default(false)
+  createdAt       DateTime            @default(now())
+  course          Course              @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  advisor         User                @relation("ClassAdvisor", fields: [advisorId], references: [id])
+  enrollments     ClassEnrollment[]
+  projects        Project[]
+  assignments     ClassAssignment[]
+  topicProposals  TopicProposal[]
+  registrations   TopicRegistration[]
+  notices         ClassNotice[]
+}
+
+model ClassEnrollment {
+  id        String       @id @default(cuid())
+  classId   String
+  studentId String
+  createdAt DateTime     @default(now())
+
+  projectClass ProjectClass @relation(fields: [classId], references: [id], onDelete: Cascade)
+  student      User         @relation("StudentEnrollments", fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([classId, studentId])
+  @@index([classId])
+}
+
+model Project {
+  id              String          @id @default(cuid())
+  title           String
+  description     String?
+  type            ProjectType
+  category        ProjectCategory @default(DATN)
+  classId         String
+  advisorId       String
+  progressPercent Float           @default(0)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  projectClass  ProjectClass    @relation(fields: [classId], references: [id], onDelete: Cascade)
+  advisor       User            @relation("ProjectAdvisor", fields: [advisorId], references: [id])
+  members       ProjectMember[]
+  milestones    Milestone[]
+  tasks         Task[]
+  weeklyReports WeeklyReport[]
+  appointments  Appointment[]
+  messages          Message[]
+  registration      TopicRegistration?
+  notices           ClassNotice[]           @relation("ProjectNotices")
+  noticeSubmissions ClassNoticeSubmission[]
+}
+
+model ProjectMember {
+  id        String     @id @default(cuid())
+  projectId String
+  userId    String
+  role      MemberRole @default(MEMBER)
+  joinedAt  DateTime   @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, userId])
+}
+
+model Milestone {
+  id        String   @id @default(cuid())
+  projectId String
+  title     String
+  dueDate   DateTime
+  createdAt DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  tasks   Task[]
+}
+
+model Task {
+  id          String       @id @default(cuid())
+  projectId   String
+  milestoneId String?
+  title       String
+  description String?
+  status      TaskStatus   @default(TODO)
+  priority    TaskPriority @default(MEDIUM)
+  position    Int          @default(0)
+  version     Int          @default(1)
+  deadline    DateTime?
+  completedAt DateTime?
+  assigneeId  String?
+  creatorId   String
+  labels      String[]     @default([])
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  project     Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  milestone   Milestone?      @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
+  assignee    User?           @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  creator     User            @relation("TaskCreator", fields: [creatorId], references: [id])
+  checklists  TaskChecklist[]
+  attachments Attachment[]
+  comments    Comment[]
+
+  @@index([projectId, status])
+}
+
+model TaskChecklist {
+  id       String  @id @default(cuid())
+  taskId   String
+  title    String
+  isDone   Boolean @default(false)
+  position Int     @default(0)
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+}
+
+model Attachment {
+  id           String   @id @default(cuid())
+  fileName     String
+  fileUrl      String
+  fileSize     Int
+  mimeType     String
+  taskId       String?
+  reportId     String?
+  uploadedById String
+  createdAt    DateTime @default(now())
+
+  task       Task?         @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  report     WeeklyReport? @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  uploadedBy User          @relation(fields: [uploadedById], references: [id])
+}
+
+model Comment {
+  id        String   @id @default(cuid())
+  content   String
+  taskId    String?
+  reportId  String?
+  authorId  String
+  createdAt DateTime @default(now())
+
+  task   Task?         @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  report WeeklyReport? @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  author User          @relation(fields: [authorId], references: [id])
+}
+
+model WeeklyReport {
+  id              String       @id @default(cuid())
+  projectId       String
+  authorId        String
+  weekNumber      Int
+  workDone        String
+  issues          String?
+  nextPlan        String?
+  status          ReportStatus @default(SUBMITTED)
+  advisorFeedback String?
+  score           Float?
+  submittedAt     DateTime     @default(now())
+  reviewedAt      DateTime?
+
+  project     Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  author      User         @relation(fields: [authorId], references: [id])
+  attachments Attachment[]
+  comments    Comment[]
+
+  @@unique([projectId, authorId, weekNumber])
+}
+
+model Appointment {
+  id               String            @id @default(cuid())
+  projectId        String
+  creatorId        String
+  title            String
+  startTime        DateTime
+  endTime          DateTime?
+  mode             AppointmentMode   @default(ONLINE)
+  locationOrLink   String
+  notes            String?
+  status           AppointmentStatus @default(PENDING)
+  proposedTime     DateTime?
+  rescheduleReason String?
+  reminderSent     Boolean           @default(false)
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  creator User    @relation("AppointmentCreator", fields: [creatorId], references: [id])
+}
+
+model Message {
+  id        String   @id @default(cuid())
+  projectId String
+  senderId  String
+  content   String
+  createdAt DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  sender  User    @relation(fields: [senderId], references: [id])
+
+  @@index([projectId, createdAt])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  title     String
+  body      String
+  type      String
+  link      String?
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  action     String
+  entityType String
+  entityId   String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+}
+
+model ClassAssignment {
+  id          String                 @id @default(cuid())
+  classId     String
+  creatorId   String
+  title       String
+  description String?
+  fileName    String?
+  fileUrl     String?
+  fileSize    Int?
+  dueDate     DateTime?
+  maxScore    Float                  @default(10)
+  createdAt   DateTime               @default(now())
+  updatedAt   DateTime               @updatedAt
+
+  projectClass ProjectClass           @relation(fields: [classId], references: [id], onDelete: Cascade)
+  creator      User                   @relation("AssignmentCreator", fields: [creatorId], references: [id])
+  submissions  AssignmentSubmission[]
+
+  @@index([classId])
+}
+
+model AssignmentSubmission {
+  id             String    @id @default(cuid())
+  assignmentId   String
+  studentId      String
+  content        String?
+  fileName       String?
+  fileUrl        String?
+  fileSize       Int?
+  score          Float?
+  advisorComment String?
+  submittedAt    DateTime  @default(now())
+  gradedAt       DateTime?
+
+  assignment ClassAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  student    User            @relation("StudentSubmissions", fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([assignmentId, studentId])
+  @@index([assignmentId])
+}
+
+model TopicProposal {
+  id            String              @id @default(cuid())
+  classId       String
+  title         String
+  description   String?
+  fileName      String?
+  fileUrl       String?
+  fileSize      Int?
+  suggestedType ProjectType?
+  maxSlots      Int                 @default(1)
+  isPublished   Boolean             @default(true)
+  createdAt     DateTime            @default(now())
+
+  projectClass  ProjectClass        @relation(fields: [classId], references: [id], onDelete: Cascade)
+  registrations TopicRegistration[]
+
+  @@index([classId])
+}
+
+model TopicRegistration {
+  id              String             @id @default(cuid())
+  classId         String
+  submittedById   String
+  topicProposalId String?
+  isCustomTopic   Boolean            @default(false)
+  title           String
+  description     String?
+  fileName        String?
+  fileUrl         String?
+  fileSize        Int?
+  projectType     ProjectType
+  memberIds       String[]           @default([])
+  leaderId        String?
+  status          RegistrationStatus @default(PENDING)
+  advisorComment  String?
+  projectId       String?            @unique
+  createdAt       DateTime           @default(now())
+  reviewedAt      DateTime?
+
+  projectClass  ProjectClass   @relation(fields: [classId], references: [id], onDelete: Cascade)
+  submittedBy   User           @relation("RegistrationSubmitter", fields: [submittedById], references: [id], onDelete: Cascade)
+  topicProposal TopicProposal? @relation(fields: [topicProposalId], references: [id], onDelete: SetNull)
+  project       Project?       @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  @@index([classId, status])
+}
+
+model ClassNotice {
+  id          String          @id @default(cuid())
+  classId     String
+  projectId   String?
+  creatorId   String
+  type        ClassNoticeType @default(SUBMISSION_REQ)
+  title       String
+  content     String?
+  dueDate     DateTime?
+  fileName    String?
+  fileUrl     String?
+  fileSize    Int?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  projectClass ProjectClass            @relation(fields: [classId], references: [id], onDelete: Cascade)
+  project      Project?                @relation("ProjectNotices", fields: [projectId], references: [id], onDelete: Cascade)
+  creator      User                    @relation("NoticeCreator", fields: [creatorId], references: [id])
+  submissions  ClassNoticeSubmission[]
+
+  @@index([classId])
+  @@index([projectId])
+}
+
+model ClassNoticeSubmission {
+  id          String   @id @default(cuid())
+  noticeId    String
+  projectId   String?
+  studentId   String
+  content     String?
+  fileName    String?
+  fileUrl     String?
+  fileSize    Int?
+  submittedAt DateTime @default(now())
+
+  notice  ClassNotice @relation(fields: [noticeId], references: [id], onDelete: Cascade)
+  project Project?    @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  student User        @relation("NoticeSubmissions", fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([noticeId, studentId])
+  @@index([noticeId])
+  @@index([projectId])
+}

@@ -1,0 +1,29 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: datn-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: datn
+      POSTGRES_PASSWORD: datn_secret
+      POSTGRES_DB: datn_db
+    ports:
+      - "5433:5432"
+    volumes:
+      - datn_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U datn -d datn_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: datn-mailpit
+    restart: unless-stopped
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
+volumes:
+  datn_pgdata:
