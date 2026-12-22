@@ -295,7 +295,12 @@ export default function DashboardPage() {
                       >
                         <td className="px-4 py-3">
                           <div className="font-bold text-slate-900">{a.title}</div>
-                          <div className="mt-0.5 text-[11px] text-slate-500">{a.project.title}</div>
+                          <div className="mt-0.5 text-[11px] text-slate-500">
+                            {a.project?.title ||
+                              (a.projectClass
+                                ? `Chung lớp ${a.projectClass.code || a.projectClass.name}`
+                                : 'Lịch hẹn lớp')}
+                          </div>
                           {a.status === 'RESCHEDULE_REQUESTED' && (
                             <div className="mt-1 flex items-center gap-1 text-[10px] text-rose-600">
                               <AlertTriangle className="h-3 w-3 shrink-0" />

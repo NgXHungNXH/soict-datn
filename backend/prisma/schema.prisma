@@ -143,6 +143,7 @@ model ProjectClass {
   topicProposals  TopicProposal[]
   registrations   TopicRegistration[]
   notices         ClassNotice[]
+  appointments    Appointment[]
 }
 
 model ClassEnrollment {
@@ -299,7 +300,8 @@ model WeeklyReport {
 
 model Appointment {
   id               String            @id @default(cuid())
-  projectId        String
+  projectId        String?
+  classId          String?
   creatorId        String
   title            String
   startTime        DateTime
@@ -314,8 +316,11 @@ model Appointment {
   createdAt        DateTime          @default(now())
   updatedAt        DateTime          @updatedAt
 
-  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  creator User    @relation("AppointmentCreator", fields: [creatorId], references: [id])
+  project      Project?      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectClass ProjectClass? @relation(fields: [classId], references: [id], onDelete: Cascade)
+  creator      User          @relation("AppointmentCreator", fields: [creatorId], references: [id])
+
+  @@index([classId])
 }
 
 model Message {

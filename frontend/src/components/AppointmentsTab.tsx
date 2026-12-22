@@ -4,7 +4,14 @@ import React, { useEffect, useState } from 'react';
 import { Calendar, Check, Clock, MapPin, Plus, RefreshCw, Video, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, formatDateTime, getApiErrorMessage } from '@/lib/api';
-import type { Appointment, AppointmentMode, AppointmentStatus, Project, User } from '@/lib/types';
+import type {
+  Appointment,
+  AppointmentMode,
+  AppointmentStatus,
+  Project,
+  ProjectClass,
+  User,
+} from '@/lib/types';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 
 const STATUS_META: Record<AppointmentStatus, { label: string; cls: string }> = {
@@ -19,14 +26,17 @@ export function AppointmentsPanel({
   user,
   project,
   projects,
+  classes,
 }: {
   user: User;
   project?: Project;
   projects?: Project[];
+  classes?: ProjectClass[];
 }) {
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [detailAppt, setDetailAppt] = useState<Appointment | null>(null);
   const [showCreate, setShowCreate] = useState(false);
+  const [scope, setScope] = useState<'PROJECT' | 'CLASS'>('PROJECT');
   const [rescheduleTarget, setRescheduleTarget] = useState<Appointment | null>(null);
   const [proposedTime, setProposedTime] = useState('');
   const [rescheduleReason, setRescheduleReason] = useState('');
@@ -41,6 +51,7 @@ export function AppointmentsPanel({
 
   const [form, setForm] = useState({
     projectId: project?.id || '',
+    classId: project?.classId || '',
     title: '',
     startTime: '',
     mode: 'ONLINE' as AppointmentMode,
@@ -64,15 +75,29 @@ export function AppointmentsPanel({
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      await api.post('/appointments', {
-        ...form,
-        projectId: project?.id || form.projectId,
+      const payload: any = {
+        title: form.title,
         startTime: new Date(form.startTime).toISOString(),
-      });
-      toast.success('Đã tạo lịch hẹn và gửi email nhắc nhở (xem tại Mailpit localhost:8025)');
+        mode: form.mode,
+        locationOrLink: form.locationOrLink,
+        notes: form.notes || undefined,
+      };
+      if (scope === 'CLASS') {
+        payload.classId = project?.classId || form.classId;
+      } else {
+        payload.projectId = project?.id || form.projectId;
+      }
+
+      await api.post('/appointments', payload);
+      toast.success(
+        scope === 'CLASS'
+          ? 'Đã đặt lịch hẹn chung cho toàn bộ lớp và gửi thông báo tới sinh viên!'
+          : 'Đã tạo lịch hẹn riêng cho đồ án và gửi thông báo tới thành viên!',
+      );
       setShowCreate(false);
       setForm({
         projectId: project?.id || '',
+        classId: project?.classId || '',
         title: '',
         startTime: '',
         mode: 'ONLINE',
@@ -167,8 +192,9 @@ export function AppointmentsPanel({
 
   const canRespondAsStudent = (appt: Appointment) => {
     if (canCreate) return false;
+    if (!appt.project) return false; // class-wide appointment is already confirmed
     const member = appt.project.members?.find((m) => m.userId === user.id);
-    if (!member) return true; // project-scoped list may omit members
+    if (!member) return true;
     return member.role === 'SOLO' || member.role === 'LEADER';
   };
 
@@ -178,9 +204,11 @@ export function AppointmentsPanel({
         <div className="flex justify-end">
           <button
             onClick={() => {
+              setScope('PROJECT');
               setForm((prev) => ({
                 ...prev,
                 projectId: project?.id || projects?.[0]?.id || '',
+                classId: project?.classId || classes?.[0]?.id || '',
               }));
               setShowCreate(true);
             }}
@@ -229,6 +257,20 @@ export function AppointmentsPanel({
                         {index + 1}
                       </td>
                       <td className="max-w-xs px-4 py-3.5">
+                        <div className="mb-1">
+                          {appt.project ? (
+                            <span className="inline-flex rounded-md bg-violet-100 px-2 py-0.5 text-[10px] font-semibold text-violet-700">
+                              Riêng đồ án
+                            </span>
+                          ) : (
+                            <span className="inline-flex rounded-md bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-sky-700">
+                              Chung cả lớp
+                              {appt.projectClass
+                                ? `: ${appt.projectClass.code || appt.projectClass.name}`
+                                : ''}
+                            </span>
+                          )}
+                        </div>
                         <div className="font-bold text-slate-900">{appt.title}</div>
                         {appt.notes && (
                           <div className="mt-0.5 line-clamp-2 text-[11px] text-slate-500">
@@ -238,7 +280,10 @@ export function AppointmentsPanel({
                       </td>
                       {!project && (
                         <td className="max-w-[200px] px-4 py-3.5 font-medium text-indigo-700">
-                          {appt.project.title}
+                          {appt.project?.title ||
+                            (appt.projectClass
+                              ? `Cả lớp ${appt.projectClass.code || appt.projectClass.name}`
+                              : 'Lịch hẹn lớp')}
                         </td>
                       )}
                       <td className="px-4 py-3.5 text-slate-700">
@@ -517,19 +562,72 @@ export function AppointmentsPanel({
                 <X className="h-5 w-5 text-slate-500" />
               </button>
             </div>
-            <form onSubmit={handleCreate} className="space-y-3.5">
-              {!project && (
+            <form onSubmit={handleCreate} className="space-y-4">
+              {/* Target Scope: Specific Project vs Whole Class */}
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                  Phạm vi lịch hẹn *
+                </label>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setScope('PROJECT')}
+                    className={`rounded-xl border-2 px-3 py-2.5 text-xs font-bold transition ${
+                      scope === 'PROJECT'
+                        ? 'border-violet-600 bg-violet-50 text-violet-800'
+                        : 'border-slate-200 text-slate-600'
+                    }`}
+                  >
+                    {project ? `Riêng đồ án: ${project.title}` : 'Riêng từng đồ án'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setScope('CLASS')}
+                    className={`rounded-xl border-2 px-3 py-2.5 text-xs font-bold transition ${
+                      scope === 'CLASS'
+                        ? 'border-[#C02135] bg-[#FDF2F4] text-[#8C1524]'
+                        : 'border-slate-200 text-slate-600'
+                    }`}
+                  >
+                    {project
+                      ? `Chung cả lớp: ${project.projectClass.code || project.projectClass.name}`
+                      : 'Chung cho cả lớp'}
+                  </button>
+                </div>
+              </div>
+
+              {!project && scope === 'PROJECT' && (
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-700">Đồ án</label>
+                  <label className="mb-1 block text-xs font-medium text-slate-700">Chọn Đồ án *</label>
                   <select
                     required
                     value={form.projectId}
                     onChange={(e) => setForm({ ...form, projectId: e.target.value })}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-500"
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-indigo-500"
                   >
+                    <option value="">-- Chọn đồ án --</option>
                     {projects?.map((p) => (
                       <option key={p.id} value={p.id}>
                         [{p.type === 'GROUP' ? 'Nhóm' : 'Cá nhân'}] {p.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {!project && scope === 'CLASS' && (
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-700">Chọn Lớp *</label>
+                  <select
+                    required
+                    value={form.classId}
+                    onChange={(e) => setForm({ ...form, classId: e.target.value })}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-indigo-500"
+                  >
+                    <option value="">-- Chọn lớp --</option>
+                    {classes?.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.code || c.course?.code} — {c.name} (Kỳ {c.semester || '2026.1'})
                       </option>
                     ))}
                   </select>

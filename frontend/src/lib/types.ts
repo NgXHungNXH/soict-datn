@@ -333,7 +333,8 @@ export interface WeeklyReport {
 
 export interface Appointment {
   id: string;
-  projectId: string;
+  projectId?: string | null;
+  classId?: string | null;
   creatorId: string;
   title: string;
   startTime: string;
@@ -345,13 +346,19 @@ export interface Appointment {
   proposedTime?: string | null;
   rescheduleReason?: string | null;
   reminderSent: boolean;
-  project: {
+  project?: {
     id: string;
     title: string;
     type: ProjectType;
     advisor?: Pick<User, 'id' | 'fullName' | 'email'>;
     members?: ProjectMember[];
-  };
+  } | null;
+  projectClass?: {
+    id: string;
+    code?: string | null;
+    name: string;
+    semester?: string;
+  } | null;
   creator?: Pick<User, 'id' | 'fullName' | 'email'>;
 }
 

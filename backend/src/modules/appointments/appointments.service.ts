@@ -15,8 +15,13 @@ import { AuditService } from '../../common/services/audit.service';
 import { AuthUser } from '../../common/decorators/current-user.decorator';
 
 export class CreateAppointmentDto {
+  @IsOptional()
   @IsString()
-  projectId: string;
+  projectId?: string;
+
+  @IsOptional()
+  @IsString()
+  classId?: string;
 
   @IsString()
   title: string;
@@ -63,14 +68,34 @@ export class AppointmentsService {
     private readonly audit: AuditService,
   ) {}
 
-  async list(user: AuthUser, projectId?: string) {
+  async list(user: AuthUser, projectId?: string, classId?: string) {
     const where: any = {};
-    if (projectId) where.projectId = projectId;
 
-    if (user.role === SystemRole.ADVISOR) {
-      where.project = { advisorId: user.id };
+    if (projectId) {
+      const proj = await this.prisma.project.findUnique({
+        where: { id: projectId },
+        select: { id: true, classId: true },
+      });
+      if (!proj) return [];
+      where.OR = [
+        { projectId: proj.id },
+        { projectId: null, classId: proj.classId },
+      ];
+    } else if (classId) {
+      where.OR = [
+        { classId, projectId: null },
+        { project: { classId } },
+      ];
+    } else if (user.role === SystemRole.ADVISOR) {
+      where.OR = [
+        { project: { advisorId: user.id } },
+        { projectClass: { advisorId: user.id } },
+      ];
     } else if (user.role === SystemRole.STUDENT) {
-      where.project = { members: { some: { userId: user.id } } };
+      where.OR = [
+        { project: { members: { some: { userId: user.id } } } },
+        { projectId: null, projectClass: { enrollments: { some: { studentId: user.id } } } },
+      ];
     }
 
     return this.prisma.appointment.findMany({
@@ -88,12 +113,98 @@ export class AppointmentsService {
             },
           },
         },
+        projectClass: {
+          select: {
+            id: true,
+            code: true,
+            name: true,
+            semester: true,
+            advisor: { select: { id: true, fullName: true, email: true } },
+          },
+        },
         creator: { select: { id: true, fullName: true, email: true } },
       },
     });
   }
 
   async create(dto: CreateAppointmentDto, user: AuthUser) {
+    const start = new Date(dto.startTime);
+    if (isNaN(start.getTime())) {
+      throw new BadRequestException('Thời gian bắt đầu không hợp lệ');
+    }
+
+    // ---- CASE A: Class-wide appointment for all students in a class ----
+    if (!dto.projectId && dto.classId) {
+      const cls = await this.prisma.projectClass.findUnique({
+        where: { id: dto.classId },
+        include: {
+          enrollments: {
+            include: { student: { select: { id: true, fullName: true, email: true } } },
+          },
+        },
+      });
+      if (!cls) throw new NotFoundException('Không tìm thấy lớp đồ án');
+      if (user.role !== SystemRole.ADMIN && cls.advisorId !== user.id) {
+        throw new ForbiddenException('Chỉ GVHD quản lý lớp mới có quyền đặt lịch hẹn chung cho lớp');
+      }
+
+      const appointment = await this.prisma.appointment.create({
+        data: {
+          projectId: null,
+          classId: cls.id,
+          creatorId: user.id,
+          title: dto.title.trim(),
+          startTime: start,
+          endTime: dto.endTime ? new Date(dto.endTime) : new Date(start.getTime() + 60 * 60 * 1000),
+          mode: dto.mode,
+          locationOrLink: dto.locationOrLink.trim(),
+          notes: dto.notes?.trim() || null,
+          status: AppointmentStatus.CONFIRMED,
+        },
+        include: {
+          projectClass: { select: { id: true, code: true, name: true, semester: true } },
+          creator: { select: { id: true, fullName: true, email: true } },
+        },
+      });
+
+      const studentIds = cls.enrollments.map((e) => e.studentId);
+      const studentEmails = cls.enrollments.map((e) => e.student.email);
+
+      if (studentIds.length > 0) {
+        await this.notifications.createMany(studentIds, {
+          title: `Lịch hẹn chung lớp ${cls.code || cls.name}`,
+          body: `${dto.title} — ${start.toLocaleString('vi-VN')} (${dto.mode})`,
+          type: 'APPOINTMENT_CREATED',
+          link: `/appointments`,
+        });
+
+        await this.mail.sendMail(
+          studentEmails,
+          `[SoICT] Lịch hẹn chung lớp ${cls.code || cls.name}: ${dto.title}`,
+          this.buildEmailHtml(
+            `Lịch hẹn chung lớp ${cls.code || cls.name}`,
+            `GVHD <b>${user.fullName}</b> đã đặt lịch hẹn chung cho toàn bộ sinh viên lớp <b>${cls.name}</b>.`,
+            appointment,
+          ),
+        );
+      }
+
+      await this.audit.log({
+        actorId: user.id,
+        action: 'CREATE_CLASS_APPOINTMENT',
+        entityType: 'Appointment',
+        entityId: appointment.id,
+        metadata: { classId: cls.id, title: appointment.title, mode: appointment.mode },
+      });
+
+      return appointment;
+    }
+
+    // ---- CASE B: Per-project appointment ----
+    if (!dto.projectId) {
+      throw new BadRequestException('Vui lòng chọn đồ án hoặc chọn lớp để đặt lịch hẹn');
+    }
+
     const project = await this.prisma.project.findUnique({
       where: { id: dto.projectId },
       include: {
@@ -106,14 +217,10 @@ export class AppointmentsService {
       throw new ForbiddenException('Chỉ GVHD mới có quyền đặt lịch hẹn');
     }
 
-    const start = new Date(dto.startTime);
-    if (isNaN(start.getTime())) {
-      throw new BadRequestException('Thời gian bắt đầu không hợp lệ');
-    }
-
     const appointment = await this.prisma.appointment.create({
       data: {
         projectId: dto.projectId,
+        classId: project.classId,
         creatorId: user.id,
         title: dto.title.trim(),
         startTime: start,
@@ -125,6 +232,7 @@ export class AppointmentsService {
       },
       include: {
         project: { select: { id: true, title: true, type: true } },
+        projectClass: { select: { id: true, code: true, name: true, semester: true } },
         creator: { select: { id: true, fullName: true, email: true } },
       },
     });
@@ -136,12 +244,12 @@ export class AppointmentsService {
       title: 'Lời mời lịch hẹn mới từ GVHD',
       body: `${dto.title} — ${start.toLocaleString('vi-VN')} (${dto.mode})`,
       type: 'APPOINTMENT_CREATED',
-      link: `/projects/${dto.projectId}`,
+      link: `/projects/${dto.projectId}?tab=appointments`,
     });
 
     await this.mail.sendMail(
       memberEmails,
-      `[DATN] Lời mời lịch hẹn: ${dto.title}`,
+      `[SoICT] Lời mời lịch hẹn: ${dto.title}`,
       this.buildEmailHtml(
         'Lời mời lịch hẹn mới',
         `GVHD <b>${user.fullName}</b> đã đặt lịch hẹn cho đồ án <b>${project.title}</b>.`,
@@ -162,6 +270,9 @@ export class AppointmentsService {
 
   async confirm(id: string, user: AuthUser) {
     const appt = await this.getWithProject(id);
+    if (!appt.project) {
+      throw new BadRequestException('Lịch hẹn chung cả lớp đã được xác nhận mặc định');
+    }
     this.assertCanRespondAsStudent(appt, user);
 
     const updated = await this.prisma.appointment.update({
@@ -184,21 +295,26 @@ export class AppointmentsService {
       link: `/appointments`,
     });
 
-    await this.mail.sendMail(
-      updated.project.advisor.email,
-      `[DATN] Đã xác nhận lịch hẹn: ${appt.title}`,
-      this.buildEmailHtml(
-        'Xác nhận lịch hẹn',
-        `Sinh viên <b>${user.fullName}</b> đã xác nhận tham gia buổi hẹn.`,
-        updated,
-      ),
-    );
+    if (updated.project?.advisor?.email) {
+      await this.mail.sendMail(
+        updated.project.advisor.email,
+        `[SoICT] Đã xác nhận lịch hẹn: ${appt.title}`,
+        this.buildEmailHtml(
+          'Xác nhận lịch hẹn',
+          `Sinh viên <b>${user.fullName}</b> đã xác nhận tham gia buổi hẹn.`,
+          updated,
+        ),
+      );
+    }
 
     return updated;
   }
 
   async reschedule(id: string, dto: RescheduleAppointmentDto, user: AuthUser) {
     const appt = await this.getWithProject(id);
+    if (!appt.project) {
+      throw new BadRequestException('Không thể đề xuất đổi lịch đối với lịch hẹn chung cả lớp');
+    }
     this.assertCanRespondAsStudent(appt, user);
 
     const proposed = new Date(dto.proposedTime);
@@ -226,22 +342,27 @@ export class AppointmentsService {
       link: `/appointments`,
     });
 
-    await this.mail.sendMail(
-      updated.project.advisor.email,
-      `[DATN] Đề xuất đổi lịch: ${appt.title}`,
-      `<div style="font-family:sans-serif;line-height:1.5">
-        <h3>Đề xuất đổi lịch hẹn</h3>
-        <p>Sinh viên <b>${user.fullName}</b> đề xuất đổi lịch hẹn <b>${appt.title}</b>.</p>
-        <p><b>Thời gian mới đề xuất:</b> ${proposed.toLocaleString('vi-VN')}</p>
-        <p><b>Lý do:</b> ${dto.rescheduleReason}</p>
-      </div>`,
-    );
+    if (updated.project?.advisor?.email) {
+      await this.mail.sendMail(
+        updated.project.advisor.email,
+        `[SoICT] Đề xuất đổi lịch: ${appt.title}`,
+        `<div style="font-family:sans-serif;line-height:1.5">
+          <h3>Đề xuất đổi lịch hẹn</h3>
+          <p>Sinh viên <b>${user.fullName}</b> đề xuất đổi lịch hẹn <b>${appt.title}</b>.</p>
+          <p><b>Thời gian mới đề xuất:</b> ${proposed.toLocaleString('vi-VN')}</p>
+          <p><b>Lý do:</b> ${dto.rescheduleReason}</p>
+        </div>`,
+      );
+    }
 
     return updated;
   }
 
   async respondReschedule(id: string, dto: RespondRescheduleDto, user: AuthUser) {
     const appt = await this.getWithProject(id);
+    if (!appt.project) {
+      throw new BadRequestException('Lịch hẹn chung cả lớp không có đề xuất đổi lịch');
+    }
     if (user.role !== SystemRole.ADMIN && appt.project.advisorId !== user.id) {
       throw new ForbiddenException('Chỉ GVHD mới có quyền duyệt đề xuất đổi lịch');
     }
@@ -274,26 +395,28 @@ export class AppointmentsService {
       },
     });
 
-    const memberIds = updated.project.members.map((m) => m.userId);
-    const memberEmails = updated.project.members.map((m) => m.user.email);
+    const memberIds = updated.project?.members.map((m) => m.userId) || [];
+    const memberEmails = updated.project?.members.map((m) => m.user.email) || [];
     const decisionText = dto.approve ? 'ĐỒNG Ý đổi lịch' : 'TỪ CHỐI đề xuất đổi lịch';
 
-    await this.notifications.createMany(memberIds, {
-      title: `GVHD đã ${decisionText}`,
-      body: `Lịch hẹn "${appt.title}" — ${updated.startTime.toLocaleString('vi-VN')}`,
-      type: 'APPOINTMENT_RESCHEDULE_RESPONSE',
-      link: `/appointments`,
-    });
+    if (memberIds.length > 0) {
+      await this.notifications.createMany(memberIds, {
+        title: `GVHD đã ${decisionText}`,
+        body: `Lịch hẹn "${appt.title}" — ${updated.startTime.toLocaleString('vi-VN')}`,
+        type: 'APPOINTMENT_RESCHEDULE_RESPONSE',
+        link: `/appointments`,
+      });
 
-    await this.mail.sendMail(
-      memberEmails,
-      `[DATN] Phản hồi đổi lịch: ${appt.title}`,
-      this.buildEmailHtml(
-        `GVHD đã ${decisionText}`,
-        `Phản hồi từ <b>${user.fullName}</b> cho yêu cầu đổi lịch hẹn đồ án <b>${updated.project.title}</b>.`,
-        updated,
-      ),
-    );
+      await this.mail.sendMail(
+        memberEmails,
+        `[SoICT] Phản hồi đổi lịch: ${appt.title}`,
+        this.buildEmailHtml(
+          `GVHD đã ${decisionText}`,
+          `Phản hồi từ <b>${user.fullName}</b> cho yêu cầu đổi lịch hẹn đồ án <b>${updated.project?.title || ''}</b>.`,
+          updated,
+        ),
+      );
+    }
 
     return updated;
   }
@@ -316,24 +439,47 @@ export class AppointmentsService {
             members: { include: { user: { select: { id: true, email: true } } } },
           },
         },
+        projectClass: {
+          include: {
+            advisor: { select: { id: true, email: true } },
+            enrollments: { include: { student: { select: { id: true, email: true } } } },
+          },
+        },
       },
     });
 
     for (const appt of upcoming) {
-      const emails = [appt.project.advisor.email, ...appt.project.members.map((m) => m.user.email)];
-      const userIds = [appt.project.advisorId, ...appt.project.members.map((m) => m.userId)];
+      let emails: string[] = [];
+      let userIds: string[] = [];
+      if (appt.project) {
+        emails = [appt.project.advisor.email, ...appt.project.members.map((m) => m.user.email)];
+        userIds = [appt.project.advisorId, ...appt.project.members.map((m) => m.userId)];
+      } else if (appt.projectClass) {
+        emails = [
+          appt.projectClass.advisor.email,
+          ...appt.projectClass.enrollments.map((e) => e.student.email),
+        ];
+        userIds = [
+          appt.projectClass.advisorId,
+          ...appt.projectClass.enrollments.map((e) => e.studentId),
+        ];
+      }
 
-      await this.mail.sendMail(
-        emails,
-        `[DATN] Nhắc lịch hẹn sắp diễn ra: ${appt.title}`,
-        this.buildEmailHtml('Nhắc lịch hẹn', 'Bạn có lịch hẹn đồ án trong vòng 24 giờ tới.', appt),
-      );
-      await this.notifications.createMany(userIds, {
-        title: 'Nhắc lịch hẹn sắp diễn ra',
-        body: `${appt.title} lúc ${appt.startTime.toLocaleString('vi-VN')}`,
-        type: 'APPOINTMENT_REMINDER',
-        link: `/appointments`,
-      });
+      if (emails.length > 0) {
+        await this.mail.sendMail(
+          emails,
+          `[SoICT] Nhắc lịch hẹn sắp diễn ra: ${appt.title}`,
+          this.buildEmailHtml('Nhắc lịch hẹn', 'Bạn có lịch hẹn đồ án trong vòng 24 giờ tới.', appt),
+        );
+      }
+      if (userIds.length > 0) {
+        await this.notifications.createMany(userIds, {
+          title: 'Nhắc lịch hẹn sắp diễn ra',
+          body: `${appt.title} lúc ${appt.startTime.toLocaleString('vi-VN')}`,
+          type: 'APPOINTMENT_REMINDER',
+          link: `/appointments`,
+        });
+      }
       await this.prisma.appointment.update({
         where: { id: appt.id },
         data: { reminderSent: true },

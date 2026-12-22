@@ -17,8 +17,12 @@ export class AppointmentsController {
   constructor(private readonly appointmentsService: AppointmentsService) {}
 
   @Get()
-  list(@CurrentUser() user: AuthUser, @Query('projectId') projectId?: string) {
-    return this.appointmentsService.list(user, projectId);
+  list(
+    @CurrentUser() user: AuthUser,
+    @Query('projectId') projectId?: string,
+    @Query('classId') classId?: string,
+  ) {
+    return this.appointmentsService.list(user, projectId, classId);
   }
 
   @Post()
