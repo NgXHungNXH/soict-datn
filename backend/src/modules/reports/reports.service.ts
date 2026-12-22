@@ -56,6 +56,34 @@ export class ReportsService {
     private readonly audit: AuditService,
   ) {}
 
+  async listByClass(classId: string, user: AuthUser) {
+    const cls = await this.prisma.projectClass.findUnique({ where: { id: classId } });
+    if (!cls) throw new NotFoundException('Không tìm thấy lớp đồ án');
+
+    const isAdvisorOrAdmin = user.role === SystemRole.ADMIN || cls.advisorId === user.id;
+
+    if (!isAdvisorOrAdmin) {
+      const enrolled = await this.prisma.classEnrollment.findUnique({
+        where: { classId_studentId: { classId, studentId: user.id } },
+      });
+      if (!enrolled) {
+        throw new ForbiddenException('Bạn không thuộc lớp đồ án này');
+      }
+    }
+
+    return this.prisma.weeklyReport.findMany({
+      where: isAdvisorOrAdmin
+        ? { project: { classId } }
+        : { project: { classId, members: { some: { userId: user.id } } } },
+      orderBy: [{ weekNumber: 'desc' }, { submittedAt: 'desc' }],
+      include: {
+        author: { select: { id: true, fullName: true, email: true, studentCode: true } },
+        project: { select: { id: true, title: true, type: true, category: true } },
+        attachments: { orderBy: { createdAt: 'desc' } },
+      },
+    });
+  }
+
   async listByProject(projectId: string, user: AuthUser) {
     await this.assertProjectAccess(projectId, user);
     return this.prisma.weeklyReport.findMany({

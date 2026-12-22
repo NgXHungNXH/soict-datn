@@ -29,6 +29,7 @@ import { AppShell } from '@/components/AppShell';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { Phase1GradeStats } from '@/components/Phase1GradeStats';
 import { ClassNoticesPanel } from '@/components/ClassNoticesPanel';
+import { ClassWeeklyReportsPanel } from '@/components/ClassWeeklyReportsPanel';
 import { useAuth } from '@/context/AuthContext';
 import {
   api,
@@ -49,7 +50,7 @@ import type {
   TopicRegistration,
 } from '@/lib/types';
 
-type TabKey = 'exercises' | 'topics' | 'registrations' | 'projects' | 'notices';
+type TabKey = 'exercises' | 'topics' | 'registrations' | 'projects' | 'reports' | 'notices';
 
 export default function ClassWorkspacePage() {
   const params = useParams();
@@ -64,11 +65,12 @@ export default function ClassWorkspacePage() {
   const [registrations, setRegistrations] = useState<TopicRegistration[]>([]);
   const [activeTab, setActiveTab] = useState<TabKey>(() => {
     const q = searchParams?.get('tab') as TabKey | null;
-    if (q && ['exercises', 'topics', 'registrations', 'projects', 'notices'].includes(q)) {
+    if (q && ['exercises', 'topics', 'registrations', 'projects', 'reports', 'notices'].includes(q)) {
       return q;
     }
     return 'registrations';
   });
+  const [classReportCount, setClassReportCount] = useState<number | undefined>(undefined);
   const [loading, setLoading] = useState(true);
 
   // Assignment modals/forms (Project I)
@@ -175,7 +177,7 @@ export default function ClassWorkspacePage() {
   // Sync tab & refresh data when navigating via notification deep-links (?tab=...)
   const queryTab = searchParams?.get('tab') as TabKey | null;
   useEffect(() => {
-    if (queryTab && ['exercises', 'topics', 'registrations', 'projects', 'notices'].includes(queryTab)) {
+    if (queryTab && ['exercises', 'topics', 'registrations', 'projects', 'reports', 'notices'].includes(queryTab)) {
       setActiveTab(queryTab);
       loadAll();
     }
@@ -543,6 +545,16 @@ export default function ClassWorkspacePage() {
       icon: FolderKanban,
       count: workspace.approvedProjects.length,
     },
+    ...(isAdvisor
+      ? [
+          {
+            key: 'reports' as TabKey,
+            label: 'Báo cáo tuần',
+            icon: FileText,
+            count: classReportCount,
+          },
+        ]
+      : []),
     {
       key: 'notices',
       label: 'Yêu cầu & Tài liệu chung',
@@ -1422,6 +1434,15 @@ export default function ClassWorkspacePage() {
               type: p.type,
             }))}
             enrolledCount={workspace.enrolledStudents.length}
+          />
+        )}
+
+        {/* ==================== TAB: BÁO CÁO TUẦN CỦA CẢ LỚP ==================== */}
+        {activeTab === 'reports' && (
+          <ClassWeeklyReportsPanel
+            classId={classId}
+            isAdvisor={isAdvisor}
+            onCountChange={setClassReportCount}
           />
         )}
       </div>

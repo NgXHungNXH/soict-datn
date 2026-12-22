@@ -23,6 +23,11 @@ import { AuthUser, CurrentUser } from '../../common/decorators/current-user.deco
 export class ReportsController {
   constructor(private readonly reportsService: ReportsService) {}
 
+  @Get('classes/:classId/reports')
+  listByClass(@Param('classId') classId: string, @CurrentUser() user: AuthUser) {
+    return this.reportsService.listByClass(classId, user);
+  }
+
   @Get('projects/:projectId/reports')
   listByProject(@Param('projectId') projectId: string, @CurrentUser() user: AuthUser) {
     return this.reportsService.listByProject(projectId, user);
