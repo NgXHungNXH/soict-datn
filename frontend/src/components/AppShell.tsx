@@ -14,6 +14,7 @@ import {
   ShieldCheck,
   CheckCheck,
   Users,
+  UserCircle,
   KeyRound,
   BookOpen,
 } from 'lucide-react';
@@ -179,7 +180,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     ...(user.role === 'ADMIN'
       ? [{ href: '/admin', label: 'Quản trị Hệ thống', icon: ShieldCheck }]
       : []),
-    { href: '/account', label: 'Tài khoản & Mật khẩu', icon: KeyRound },
+    { href: '/account', label: 'Thông tin cá nhân', icon: UserCircle },
   ];
 
   return (
