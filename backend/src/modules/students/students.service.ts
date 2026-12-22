@@ -341,14 +341,32 @@ export class StudentsService {
         createdStudents += 1;
       } else {
         existingStudents += 1;
-        if (!student.studentCode || !student.fullName) {
-          student = await this.prisma.user.update({
-            where: { id: student.id },
-            data: {
-              studentCode: student.studentCode || parsed.studentCode,
-              fullName: student.fullName || parsed.fullName,
-            },
-          });
+        if (student.role === SystemRole.STUDENT) {
+          const updateData: any = {};
+          if (parsed.fullName && parsed.fullName !== student.fullName) {
+            updateData.fullName = parsed.fullName;
+          }
+          if (parsed.studentCode && parsed.studentCode !== student.studentCode) {
+            updateData.studentCode = parsed.studentCode;
+            if (student.mustChangePassword) {
+              updateData.passwordHash = await bcrypt.hash(parsed.studentCode, 10);
+            }
+          }
+          if (parsed.email && parsed.email !== student.email) {
+            const emailTaken = await this.prisma.user.findUnique({
+              where: { email: parsed.email },
+              select: { id: true },
+            });
+            if (!emailTaken) {
+              updateData.email = parsed.email;
+            }
+          }
+          if (Object.keys(updateData).length > 0) {
+            student = await this.prisma.user.update({
+              where: { id: student.id },
+              data: updateData,
+            });
+          }
         }
       }
 
