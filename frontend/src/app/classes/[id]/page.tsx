@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import {
   ArrowLeft,
@@ -54,6 +54,7 @@ type TabKey = 'exercises' | 'topics' | 'registrations' | 'projects' | 'notices';
 export default function ClassWorkspacePage() {
   const params = useParams();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const classId = String(params?.id || '');
   const { user } = useAuth();
 
@@ -61,7 +62,13 @@ export default function ClassWorkspacePage() {
   const [assignments, setAssignments] = useState<ClassAssignment[]>([]);
   const [topics, setTopics] = useState<TopicProposal[]>([]);
   const [registrations, setRegistrations] = useState<TopicRegistration[]>([]);
-  const [activeTab, setActiveTab] = useState<TabKey>('registrations');
+  const [activeTab, setActiveTab] = useState<TabKey>(() => {
+    const q = searchParams?.get('tab') as TabKey | null;
+    if (q && ['exercises', 'topics', 'registrations', 'projects', 'notices'].includes(q)) {
+      return q;
+    }
+    return 'registrations';
+  });
   const [loading, setLoading] = useState(true);
 
   // Assignment modals/forms (Project I)
@@ -164,9 +171,26 @@ export default function ClassWorkspacePage() {
     loadAll();
   }, [loadAll]);
 
-  // Pick smart default tab once workspace loads
+  // Sync tab & refresh data when navigating via notification deep-links (?tab=...)
+  const queryTab = searchParams?.get('tab') as TabKey | null;
   useEffect(() => {
-    if (!workspace) return;
+    if (queryTab && ['exercises', 'topics', 'registrations', 'projects', 'notices'].includes(queryTab)) {
+      setActiveTab(queryTab);
+      loadAll();
+    }
+  }, [queryTab, loadAll]);
+
+  useEffect(() => {
+    const onRefresh = () => {
+      loadAll();
+    };
+    window.addEventListener('datn:refresh', onRefresh);
+    return () => window.removeEventListener('datn:refresh', onRefresh);
+  }, [loadAll]);
+
+  // Pick smart default tab once workspace loads (unless a ?tab= deep-link was provided)
+  useEffect(() => {
+    if (!workspace || queryTab) return;
     const cat = workspace.projectClass.defaultCategory || 'DATN';
     if (cat === 'PROJECT_1' && workspace.projectClass.phase === 'EXERCISES') {
       setActiveTab('exercises');
@@ -175,7 +199,7 @@ export default function ClassWorkspacePage() {
     } else {
       setActiveTab('topics');
     }
-  }, [workspace?.projectClass.id]);
+  }, [workspace?.projectClass.id, queryTab]);
 
   const cls = workspace?.projectClass;
   const isAdvisor = Boolean(workspace?.isAdvisor);

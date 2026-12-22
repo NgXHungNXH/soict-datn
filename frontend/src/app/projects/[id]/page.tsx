@@ -47,8 +47,16 @@ export default function ProjectDetailPage() {
   const { user } = useAuth();
   const [project, setProject] = useState<Project | null>(null);
   const [activeTab, setActiveTab] = useState<TabKey>(() => {
-    const q = searchParams?.get('tab');
-    return q === 'notices' ? 'notices' : 'kanban';
+    const q = searchParams?.get('tab') as TabKey | null;
+    if (
+      q &&
+      ['kanban', 'reports', 'notices', 'documents', 'appointments', 'analytics', 'chat', 'members'].includes(
+        q,
+      )
+    ) {
+      return q;
+    }
+    return 'kanban';
   });
   const [allStudents, setAllStudents] = useState<User[]>([]);
   const [newMemberId, setNewMemberId] = useState('');
@@ -78,6 +86,27 @@ export default function ProjectDetailPage() {
   useEffect(() => {
     if (user && projectId) loadProject();
   }, [user, projectId, loadProject]);
+
+  const queryTab = searchParams?.get('tab') as TabKey | null;
+  useEffect(() => {
+    if (
+      queryTab &&
+      ['kanban', 'reports', 'notices', 'documents', 'appointments', 'analytics', 'chat', 'members'].includes(
+        queryTab,
+      )
+    ) {
+      setActiveTab(queryTab);
+      loadProject();
+    }
+  }, [queryTab, loadProject]);
+
+  useEffect(() => {
+    const onRefresh = () => {
+      loadProject();
+    };
+    window.addEventListener('datn:refresh', onRefresh);
+    return () => window.removeEventListener('datn:refresh', onRefresh);
+  }, [loadProject]);
 
   const handleProgressChange = useCallback((pct: number) => {
     setProject((prev) => (prev ? { ...prev, progressPercent: pct } : prev));

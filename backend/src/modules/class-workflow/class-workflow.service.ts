@@ -345,7 +345,7 @@ export class ClassWorkflowService {
         title: `Bài tập mới — ${cls.code || cls.name}`,
         body: assignment.title,
         type: 'ASSIGNMENT_CREATED',
-        link: `/classes/${cls.id}`,
+        link: `/classes/${cls.id}?tab=exercises`,
       },
     );
 
@@ -416,7 +416,7 @@ export class ClassWorkflowService {
       title: `Bài nộp mới — ${assignment.title}`,
       body: `${user.fullName} vừa nộp bài tập trong lớp ${assignment.projectClass.code || assignment.projectClass.name}`,
       type: 'ASSIGNMENT_SUBMITTED',
-      link: `/classes/${assignment.classId}`,
+      link: `/classes/${assignment.classId}?tab=exercises`,
     });
 
     return submission;
@@ -452,7 +452,7 @@ export class ClassWorkflowService {
       title: `GVHD đã chấm bài: ${submission.assignment.title}`,
       body: `Điểm: ${dto.score}/${submission.assignment.maxScore}${dto.advisorComment ? ` — ${dto.advisorComment}` : ''}`,
       type: 'ASSIGNMENT_GRADED',
-      link: `/classes/${submission.assignment.classId}`,
+      link: `/classes/${submission.assignment.classId}?tab=exercises`,
     });
 
     return graded;
@@ -565,7 +565,7 @@ export class ClassWorkflowService {
         title: `Danh sách đề xuất đề tài — ${cls.code || cls.name}`,
         body: `GVHD đã gửi ${topicCount} đề tài đề xuất. Vào lớp để chọn đề tài hoặc tự đề xuất và nộp Phiếu đăng ký!`,
         type: 'TOPICS_PUBLISHED',
-        link: `/classes/${cls.id}`,
+        link: `/classes/${cls.id}?tab=topics`,
       },
     );
 
@@ -764,7 +764,7 @@ export class ClassWorkflowService {
       title: `Phiếu đăng ký đề tài mới — ${cls.code || cls.name}`,
       body: `${user.fullName} đăng ký (${dto.projectType === ProjectType.GROUP ? 'Nhóm' : 'Cá nhân'}): "${title}"`,
       type: 'REGISTRATION_SUBMITTED',
-      link: `/classes/${cls.id}`,
+      link: `/classes/${cls.id}?tab=registrations`,
     });
 
     await this.audit.log({
@@ -805,7 +805,7 @@ export class ClassWorkflowService {
         title: `Phiếu đăng ký đề tài bị từ chối — ${reg.projectClass.code || reg.projectClass.name}`,
         body: rejected.advisorComment || 'Vui lòng gửi lại phiếu đăng ký mới.',
         type: 'REGISTRATION_REJECTED',
-        link: `/classes/${reg.classId}`,
+        link: `/classes/${reg.classId}?tab=registrations`,
       });
 
       return rejected;
@@ -1120,7 +1120,7 @@ export class ClassWorkflowService {
       title: `Bài nộp mới: ${notice.title}`,
       body: `${user.fullName} vừa nộp bài cho lớp ${notice.projectClass.code || notice.projectClass.name}`,
       type: 'CLASS_NOTICE_SUBMITTED',
-      link: `/classes/${notice.classId}`,
+      link: `/classes/${notice.classId}?tab=notices`,
     });
 
     return submission;

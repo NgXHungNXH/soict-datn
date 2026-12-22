@@ -98,13 +98,62 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
   };
 
+  const resolveNotificationLink = (item: NotificationItem): string | null => {
+    if (!item.link) return null;
+    if (item.link.includes('?')) return item.link;
+
+    const classTabByType: Record<string, string> = {
+      ASSIGNMENT_CREATED: 'exercises',
+      ASSIGNMENT_SUBMITTED: 'exercises',
+      ASSIGNMENT_GRADED: 'exercises',
+      TOPICS_PUBLISHED: 'topics',
+      CLASS_PHASE_CHANGED: 'topics',
+      REGISTRATION_SUBMITTED: 'registrations',
+      REGISTRATION_REJECTED: 'registrations',
+      CLASS_SUBMISSION_REQ: 'notices',
+      CLASS_MATERIAL: 'notices',
+      CLASS_NOTICE_SUBMITTED: 'notices',
+    };
+
+    const projectTabByType: Record<string, string> = {
+      REPORT_SUBMITTED: 'reports',
+      REPORT_REVIEWED: 'reports',
+      APPOINTMENT_CREATED: 'appointments',
+      APPOINTMENT_CONFIRMED: 'appointments',
+      APPOINTMENT_RESCHEDULE: 'appointments',
+      APPOINTMENT_REMINDER: 'appointments',
+      CLASS_SUBMISSION_REQ: 'notices',
+      CLASS_MATERIAL: 'notices',
+      CLASS_NOTICE_SUBMITTED: 'notices',
+      TASK_ASSIGNED: 'kanban',
+      TASK_REVIEW: 'kanban',
+      CHAT_MESSAGE: 'chat',
+    };
+
+    if (item.link.startsWith('/classes/')) {
+      const tab = classTabByType[item.type];
+      return tab ? `${item.link}?tab=${tab}` : item.link;
+    }
+    if (item.link.startsWith('/projects/')) {
+      const tab = projectTabByType[item.type];
+      return tab ? `${item.link}?tab=${tab}` : item.link;
+    }
+    return item.link;
+  };
+
   const openNotification = async (item: NotificationItem) => {
     if (!item.isRead) {
       await api.patch(`/notifications/${item.id}/read`).catch(() => {});
       setNotifications((prev) => prev.map((n) => (n.id === item.id ? { ...n, isRead: true } : n)));
     }
     setBellOpen(false);
-    if (item.link) router.push(item.link);
+    const target = resolveNotificationLink(item);
+    if (target) {
+      router.push(target);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('datn:refresh'));
+      }
+    }
   };
 
   const navItems = [
