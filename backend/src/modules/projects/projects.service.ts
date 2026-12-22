@@ -1,5 +1,15 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { IsArray, IsDateString, IsEnum, IsOptional, IsString, ValidateNested } from 'class-validator';
+import {
+  IsArray,
+  IsDateString,
+  IsEnum,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Max,
+  Min,
+  ValidateNested,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 import { MemberRole, ProjectCategory, ProjectType, SystemRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -63,6 +73,36 @@ export class CreateMilestoneDto {
 
   @IsDateString()
   dueDate: string;
+}
+
+export class MemberGradeInputDto {
+  @IsString()
+  memberId: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  @Max(10)
+  processScore?: number | null;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  @Max(10)
+  finalScore?: number | null;
+
+  @IsOptional()
+  @IsString()
+  gradeComment?: string;
+}
+
+export class SaveProjectGradesDto {
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => MemberGradeInputDto)
+  grades: MemberGradeInputDto[];
 }
 
 @Injectable()
@@ -306,6 +346,209 @@ export class ProjectsService {
         title: dto.title.trim(),
         dueDate: new Date(dto.dueDate),
       },
+    });
+  }
+
+  // ==================== PROJECT GRADING ====================
+
+  private async computePhase1AvgMap(classId: string, studentIds: string[]) {
+    const map = new Map<string, number | null>();
+    if (studentIds.length === 0) return map;
+
+    const assignments = await this.prisma.classAssignment.findMany({
+      where: { classId },
+      select: {
+        id: true,
+        maxScore: true,
+        submissions: {
+          where: { studentId: { in: studentIds }, score: { not: null } },
+          select: { studentId: true, score: true },
+        },
+      },
+    });
+
+    for (const sid of studentIds) {
+      const scores: number[] = [];
+      for (const as of assignments) {
+        const sub = as.submissions.find((s) => s.studentId === sid);
+        if (sub && sub.score !== null && sub.score !== undefined) {
+          const normalized = as.maxScore > 0 ? (Number(sub.score) / as.maxScore) * 10 : Number(sub.score);
+          scores.push(normalized);
+        }
+      }
+      if (scores.length > 0) {
+        const avg = scores.reduce((a, b) => a + b, 0) / scores.length;
+        map.set(sid, Math.round(avg * 2) / 2); // rounded to .0 or .5
+      } else {
+        map.set(sid, null);
+      }
+    }
+    return map;
+  }
+
+  async getGrades(projectId: string, user: AuthUser) {
+    const project = await this.findById(projectId, user);
+    const isAdvisor = user.role === SystemRole.ADMIN || project.advisorId === user.id;
+    const isProject1 = project.category === ProjectCategory.PROJECT_1;
+
+    const studentIds = project.members.map((m) => m.userId);
+    const phase1Map = isProject1
+      ? await this.computePhase1AvgMap(project.classId, studentIds)
+      : new Map<string, number | null>();
+
+    const visibleMembers = isAdvisor
+      ? project.members
+      : project.members.filter((m) => m.userId === user.id);
+
+    return {
+      projectId: project.id,
+      title: project.title,
+      type: project.type,
+      category: project.category,
+      isProject1,
+      members: visibleMembers.map((m) => {
+        const phase1Avg = isProject1 ? (phase1Map.get(m.userId) ?? null) : null;
+        const effectiveQT = isProject1 ? phase1Avg : (m.processScore ?? null);
+        const effectiveCK = m.finalScore ?? null;
+        const effectiveTotal =
+          effectiveQT !== null && effectiveCK !== null
+            ? Math.round(((effectiveQT + effectiveCK) / 2) * 100) / 100
+            : m.totalScore ?? null;
+        return {
+          memberId: m.id,
+          userId: m.userId,
+          role: m.role,
+          user: m.user,
+          phase1AvgScore: phase1Avg,
+          processScore: effectiveQT,
+          finalScore: effectiveCK,
+          totalScore: effectiveTotal,
+          gradeComment: m.gradeComment ?? null,
+          gradedAt: m.gradedAt ?? null,
+        };
+      }),
+    };
+  }
+
+  async saveGrades(projectId: string, dto: SaveProjectGradesDto, user: AuthUser) {
+    const project = await this.findById(projectId, user);
+    if (user.role !== SystemRole.ADMIN && project.advisorId !== user.id) {
+      throw new ForbiddenException('Chỉ GVHD mới có quyền chấm điểm đồ án');
+    }
+
+    const isProject1 = project.category === ProjectCategory.PROJECT_1;
+    const studentIds = project.members.map((m) => m.userId);
+    const phase1Map = isProject1
+      ? await this.computePhase1AvgMap(project.classId, studentIds)
+      : new Map<string, number | null>();
+
+    const memberMap = new Map(project.members.map((m) => [m.id, m]));
+
+    for (const item of dto.grades) {
+      const member = memberMap.get(item.memberId);
+      if (!member) continue;
+
+      const qt = isProject1
+        ? (phase1Map.get(member.userId) ?? null)
+        : item.processScore !== undefined && item.processScore !== null
+          ? Number(item.processScore)
+          : null;
+      const ck =
+        item.finalScore !== undefined && item.finalScore !== null ? Number(item.finalScore) : null;
+      const total = qt !== null && ck !== null ? Math.round(((qt + ck) / 2) * 100) / 100 : null;
+
+      await this.prisma.projectMember.update({
+        where: { id: member.id },
+        data: {
+          processScore: qt,
+          finalScore: ck,
+          totalScore: total,
+          gradeComment: item.gradeComment?.trim() || null,
+          gradedAt: new Date(),
+        },
+      });
+
+      const scoreSummary = [
+        qt !== null ? `QT: ${qt}` : null,
+        ck !== null ? `CK: ${ck}` : null,
+        total !== null ? `Tổng kết: ${total}` : null,
+      ]
+        .filter(Boolean)
+        .join(' • ');
+
+      if (scoreSummary) {
+        await this.notifications.create({
+          userId: member.userId,
+          title: `GVHD đã chấm điểm đồ án: ${project.title}`,
+          body: scoreSummary,
+          type: 'PROJECT_GRADED',
+          link: `/projects/${project.id}?tab=grades`,
+        });
+      }
+    }
+
+    await this.audit.log({
+      actorId: user.id,
+      action: 'GRADE_PROJECT',
+      entityType: 'Project',
+      entityId: project.id,
+      metadata: { count: dto.grades.length },
+    });
+
+    return this.getGrades(projectId, user);
+  }
+
+  async getMyGrades(user: AuthUser) {
+    const memberships = await this.prisma.projectMember.findMany({
+      where: { userId: user.id },
+      orderBy: { joinedAt: 'desc' },
+      include: {
+        project: {
+          include: {
+            projectClass: { include: { course: true } },
+            advisor: { select: { id: true, fullName: true, email: true } },
+          },
+        },
+      },
+    });
+
+    const p1ClassIds = [
+      ...new Set(
+        memberships
+          .filter((m) => m.project.category === ProjectCategory.PROJECT_1)
+          .map((m) => m.project.classId),
+      ),
+    ];
+
+    const phase1ByClass = new Map<string, number | null>();
+    for (const cid of p1ClassIds) {
+      const map = await this.computePhase1AvgMap(cid, [user.id]);
+      phase1ByClass.set(cid, map.get(user.id) ?? null);
+    }
+
+    return memberships.map((m) => {
+      const isP1 = m.project.category === ProjectCategory.PROJECT_1;
+      const qt = isP1 ? (phase1ByClass.get(m.project.classId) ?? null) : (m.processScore ?? null);
+      const ck = m.finalScore ?? null;
+      const total = qt !== null && ck !== null ? Math.round(((qt + ck) / 2) * 100) / 100 : m.totalScore ?? null;
+      return {
+        memberId: m.id,
+        projectId: m.projectId,
+        projectTitle: m.project.title,
+        projectType: m.project.type,
+        category: m.project.category,
+        role: m.role,
+        classCode: m.project.projectClass.code || m.project.projectClass.course.code,
+        className: m.project.projectClass.name,
+        courseCode: m.project.projectClass.course.code,
+        semester: m.project.projectClass.semester || '2026.1',
+        advisorName: m.project.advisor.fullName,
+        processScore: qt,
+        finalScore: ck,
+        totalScore: total,
+        gradeComment: m.gradeComment ?? null,
+        gradedAt: m.gradedAt ?? null,
+      };
     });
   }
 

@@ -4,6 +4,7 @@ import React, { useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
+  Award,
   Bell,
   Calendar,
   FileArchive,
@@ -128,6 +129,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       TASK_ASSIGNED: 'kanban',
       TASK_REVIEW: 'kanban',
       CHAT_MESSAGE: 'chat',
+      PROJECT_GRADED: 'grades',
     };
 
     if (item.link.startsWith('/classes/')) {
@@ -168,7 +170,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     },
     { href: '/projects', label: 'Danh sách Đồ án', icon: FolderKanban },
     ...(user.role === 'STUDENT'
-      ? [{ href: '/documents', label: 'Tổng hợp Tài liệu', icon: FileArchive }]
+      ? [
+          { href: '/grades', label: 'Bảng điểm', icon: Award },
+          { href: '/documents', label: 'Tổng hợp Tài liệu', icon: FileArchive },
+        ]
       : []),
     { href: '/appointments', label: 'Lịch hẹn Tư vấn', icon: Calendar },
     ...(user.role === 'ADMIN'

@@ -5,6 +5,7 @@ import { useParams, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import {
   ArrowLeft,
+  Award,
   BarChart3,
   Calendar,
   CalendarClock,
@@ -23,6 +24,7 @@ import { KanbanBoard } from '@/components/KanbanBoard';
 import { WeeklyReportsTab } from '@/components/WeeklyReportsTab';
 import { DocumentHubTab } from '@/components/DocumentHubTab';
 import { ClassNoticesPanel } from '@/components/ClassNoticesPanel';
+import { ProjectGradesTab } from '@/components/ProjectGradesTab';
 import { AppointmentsPanel } from '@/components/AppointmentsTab';
 import { AnalyticsTab } from '@/components/AnalyticsTab';
 import { ChatTab } from '@/components/ChatTab';
@@ -34,6 +36,7 @@ type TabKey =
   | 'kanban'
   | 'reports'
   | 'notices'
+  | 'grades'
   | 'documents'
   | 'appointments'
   | 'analytics'
@@ -50,9 +53,17 @@ export default function ProjectDetailPage() {
     const q = searchParams?.get('tab') as TabKey | null;
     if (
       q &&
-      ['kanban', 'reports', 'notices', 'documents', 'appointments', 'analytics', 'chat', 'members'].includes(
-        q,
-      )
+      [
+        'kanban',
+        'reports',
+        'notices',
+        'grades',
+        'documents',
+        'appointments',
+        'analytics',
+        'chat',
+        'members',
+      ].includes(q)
     ) {
       return q;
     }
@@ -91,9 +102,17 @@ export default function ProjectDetailPage() {
   useEffect(() => {
     if (
       queryTab &&
-      ['kanban', 'reports', 'notices', 'documents', 'appointments', 'analytics', 'chat', 'members'].includes(
-        queryTab,
-      )
+      [
+        'kanban',
+        'reports',
+        'notices',
+        'grades',
+        'documents',
+        'appointments',
+        'analytics',
+        'chat',
+        'members',
+      ].includes(queryTab)
     ) {
       setActiveTab(queryTab);
       loadProject();
@@ -209,6 +228,11 @@ export default function ProjectDetailPage() {
     },
     { key: 'reports', label: 'Báo cáo tuần', icon: FileText },
     { key: 'notices', label: 'Yêu cầu & Tài liệu lớp', icon: CalendarClock },
+    {
+      key: 'grades',
+      label: user.role === 'STUDENT' ? 'Điểm đồ án' : 'Chấm điểm',
+      icon: Award,
+    },
     ...(user.role === 'STUDENT'
       ? [{ key: 'documents' as TabKey, label: 'Tổng hợp Tài liệu', icon: FileArchive }]
       : []),
@@ -324,6 +348,7 @@ export default function ProjectDetailPage() {
             projectTitle={project.title}
           />
         )}
+        {activeTab === 'grades' && <ProjectGradesTab project={project} user={user} />}
         {activeTab === 'documents' && <DocumentHubTab projectId={project.id} />}
         {activeTab === 'appointments' && <AppointmentsPanel user={user} project={project} />}
         {activeTab === 'analytics' && <AnalyticsTab projectId={project.id} />}

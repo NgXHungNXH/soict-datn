@@ -18,6 +18,7 @@ import {
   CreateMilestoneDto,
   CreateProjectDto,
   ProjectsService,
+  SaveProjectGradesDto,
   UpdateMemberRoleDto,
 } from './projects.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
@@ -41,6 +42,11 @@ export class ProjectsController {
     @Query('search') search?: string,
   ) {
     return this.projectsService.findAll(user, { classId, type, category, search });
+  }
+
+  @Get('my-grades')
+  getMyGrades(@CurrentUser() user: AuthUser) {
+    return this.projectsService.getMyGrades(user);
   }
 
   @Post()
@@ -90,6 +96,21 @@ export class ProjectsController {
     @CurrentUser() user: AuthUser,
   ) {
     return this.projectsService.createMilestone(id, dto, user);
+  }
+
+  @Get(':id/grades')
+  getGrades(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.projectsService.getGrades(id, user);
+  }
+
+  @Patch(':id/grades')
+  @Roles(SystemRole.ADMIN, SystemRole.ADVISOR)
+  saveGrades(
+    @Param('id') id: string,
+    @Body() dto: SaveProjectGradesDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.projectsService.saveGrades(id, dto, user);
   }
 
   @Get(':id/dossier')

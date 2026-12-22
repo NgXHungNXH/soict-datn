@@ -186,6 +186,10 @@ export interface ManagedStudentAssignment {
   category: ProjectCategory;
   memberRole: MemberRole;
   progressPercent: number;
+  processScore?: number | null;
+  finalScore?: number | null;
+  totalScore?: number | null;
+  gradeComment?: string | null;
 }
 
 export interface ManagedStudentRow {
@@ -198,6 +202,9 @@ export interface ManagedStudentRow {
   courseName: string;
   student: Pick<User, 'id' | 'fullName' | 'studentCode' | 'email' | 'isActive'>;
   assignedProjects: ManagedStudentAssignment[];
+  processScore?: number | null;
+  finalScore?: number | null;
+  totalScore?: number | null;
   createdAt: string;
 }
 

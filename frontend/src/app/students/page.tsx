@@ -906,19 +906,22 @@ export default function StudentsPage() {
                   <th className="px-4 py-3.5">Hình thức</th>
                   <th className="px-4 py-3.5">Thể loại đồ án</th>
                   <th className="px-4 py-3.5">Đồ án đang làm</th>
+                  <th className="px-3 py-3.5 text-center">Điểm QT</th>
+                  <th className="px-3 py-3.5 text-center">Điểm CK</th>
+                  <th className="px-3 py-3.5 text-center">Tổng kết</th>
                   <th className="px-4 py-3.5 text-right">Thao tác</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {loading ? (
                   <tr>
-                    <td colSpan={9} className="px-4 py-12 text-center text-slate-400">
+                    <td colSpan={12} className="px-4 py-12 text-center text-slate-400">
                       Đang tải danh sách sinh viên...
                     </td>
                   </tr>
                 ) : students.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="px-4 py-12 text-center">
+                    <td colSpan={12} className="px-4 py-12 text-center">
                       <FileSpreadsheet className="mx-auto h-10 w-10 text-slate-300" />
                       <p className="mt-2 text-sm font-medium text-slate-500">
                         Chưa có sinh viên nào trong danh sách
@@ -1021,6 +1024,25 @@ export default function StudentsPage() {
                                 </Link>
                               ))}
                             </div>
+                          )}
+                        </td>
+                        <td className="px-3 py-3 text-center font-mono font-semibold text-slate-700">
+                          {row.processScore !== null && row.processScore !== undefined
+                            ? row.processScore
+                            : '—'}
+                        </td>
+                        <td className="px-3 py-3 text-center font-mono font-semibold text-slate-700">
+                          {row.finalScore !== null && row.finalScore !== undefined
+                            ? row.finalScore
+                            : '—'}
+                        </td>
+                        <td className="px-3 py-3 text-center">
+                          {row.totalScore !== null && row.totalScore !== undefined ? (
+                            <span className="inline-flex rounded-full bg-[#FDF2F4] px-2.5 py-0.5 font-mono text-xs font-extrabold text-[#C02135] ring-1 ring-[#f9d0d7]">
+                              {row.totalScore}
+                            </span>
+                          ) : (
+                            <span className="text-slate-400">—</span>
                           )}
                         </td>
                         <td className="px-4 py-3 text-right">

@@ -509,13 +509,61 @@ export class StudentsService {
         category: ProjectCategory;
         memberRole: MemberRole;
         progressPercent: number;
+        processScore: number | null;
+        finalScore: number | null;
+        totalScore: number | null;
+        gradeComment: string | null;
       }[]
     >();
+
+    // Precompute Phase 1 exercise averages for PROJECT_1 classes
+    const p1ClassIds = classes
+      .filter((c) => c.defaultCategory === ProjectCategory.PROJECT_1)
+      .map((c) => c.id);
+    const phase1AvgByClassStudent = new Map<string, number | null>();
+    if (p1ClassIds.length > 0) {
+      const p1Assignments = await this.prisma.classAssignment.findMany({
+        where: { classId: { in: p1ClassIds } },
+        select: {
+          classId: true,
+          maxScore: true,
+          submissions: {
+            where: { score: { not: null } },
+            select: { studentId: true, score: true },
+          },
+        },
+      });
+      const scoresBucket = new Map<string, number[]>();
+      for (const as of p1Assignments) {
+        for (const sub of as.submissions) {
+          if (sub.score !== null && sub.score !== undefined) {
+            const key = `${as.classId}:${sub.studentId}`;
+            const norm = as.maxScore > 0 ? (Number(sub.score) / as.maxScore) * 10 : Number(sub.score);
+            const arr = scoresBucket.get(key) || [];
+            arr.push(norm);
+            scoresBucket.set(key, arr);
+          }
+        }
+      }
+      for (const [key, arr] of scoresBucket.entries()) {
+        const avg = arr.reduce((a, b) => a + b, 0) / arr.length;
+        phase1AvgByClassStudent.set(key, Math.round(avg * 2) / 2);
+      }
+    }
 
     for (const p of projects) {
       for (const m of p.members) {
         const key = `${p.classId}:${m.userId}`;
         const list = projectMapByClassStudent.get(key) || [];
+        const isP1 = p.category === ProjectCategory.PROJECT_1;
+        const qt = isP1
+          ? (phase1AvgByClassStudent.get(key) ?? m.processScore ?? null)
+          : (m.processScore ?? null);
+        const ck = m.finalScore ?? null;
+        const total =
+          qt !== null && ck !== null
+            ? Math.round(((qt + ck) / 2) * 100) / 100
+            : m.totalScore ?? null;
         list.push({
           projectId: p.id,
           title: p.title,
@@ -523,13 +571,27 @@ export class StudentsService {
           category: p.category,
           memberRole: m.role,
           progressPercent: p.progressPercent,
+          processScore: qt,
+          finalScore: ck,
+          totalScore: total,
+          gradeComment: m.gradeComment ?? null,
         });
         projectMapByClassStudent.set(key, list);
       }
     }
 
     let students = enrollments.map((en) => {
-      const assignedProjects = projectMapByClassStudent.get(`${en.classId}:${en.studentId}`) || [];
+      const key = `${en.classId}:${en.studentId}`;
+      const assignedProjects = projectMapByClassStudent.get(key) || [];
+      const primary = assignedProjects[0];
+      const isP1 = en.projectClass.defaultCategory === ProjectCategory.PROJECT_1;
+      const processScore = primary
+        ? primary.processScore
+        : isP1
+          ? (phase1AvgByClassStudent.get(key) ?? null)
+          : null;
+      const finalScore = primary ? primary.finalScore : null;
+      const totalScore = primary ? primary.totalScore : null;
       return {
         enrollmentId: en.id,
         classId: en.classId,
@@ -540,6 +602,9 @@ export class StudentsService {
         courseName: en.projectClass.course.name,
         student: en.student,
         assignedProjects,
+        processScore,
+        finalScore,
+        totalScore,
         createdAt: en.createdAt,
       };
     });
