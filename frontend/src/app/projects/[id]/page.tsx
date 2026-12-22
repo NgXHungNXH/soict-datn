@@ -204,7 +204,7 @@ export default function ProjectDetailPage() {
   const tabs: { key: TabKey; label: string; icon: any }[] = [
     {
       key: 'kanban',
-      label: project.type === 'GROUP' ? 'Bảng Kanban Real-time' : 'Công việc 1-1',
+      label: project.type === 'GROUP' ? 'Bảng Kanban' : 'Công việc 1-1',
       icon: Kanban,
     },
     { key: 'reports', label: 'Báo cáo tuần', icon: FileText },
@@ -214,7 +214,7 @@ export default function ProjectDetailPage() {
       : []),
     { key: 'appointments', label: 'Lịch hẹn', icon: Calendar },
     { key: 'analytics', label: 'Tiến độ & Đóng góp (%)', icon: BarChart3 },
-    { key: 'chat', label: 'Trao đổi Real-time', icon: MessageSquare },
+    { key: 'chat', label: 'Trao đổi', icon: MessageSquare },
     ...(project.type === 'GROUP'
       ? [{ key: 'members' as TabKey, label: `Thành viên (${project.members.length})`, icon: Users }]
       : []),

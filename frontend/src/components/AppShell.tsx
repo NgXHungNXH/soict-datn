@@ -278,10 +278,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <span className="rounded-md bg-[#FDF2F4] px-2 py-0.5 text-[11px] font-semibold text-[#A11B2C]">
                 Học kỳ 2026.1
               </span>
-              <span className="hidden items-center gap-1.5 text-[11px] font-medium text-emerald-600 xl:inline-flex">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                Real-time
-              </span>
             </div>
           </div>
 
