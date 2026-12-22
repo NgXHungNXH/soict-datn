@@ -163,46 +163,6 @@ export function DocumentHubTab({ projectId }: { projectId: string }) {
     }
   };
 
-  const handleCopyAllMarkdown = async () => {
-    if (!dossier) return;
-    const lines: string[] = [
-      `# TỔNG HỢP TÀI LIỆU & BÁO CÁO ĐỒ ÁN`,
-      `**Đề tài:** ${dossier.project.title}`,
-      dossier.project.description ? `**Mô tả:** ${dossier.project.description}` : '',
-      `**Tiến độ:** ${dossier.project.progressPercent}% (${dossier.summary.doneTasks}/${dossier.summary.totalTasks} công việc hoàn thành)`,
-      '',
-      `## I. TỔNG HỢP BÁO CÁO TUẦN (${dossier.weeklyReports.length} báo cáo)`,
-      ...dossier.weeklyReports.flatMap((r) => [
-        `### Tuần ${r.weekNumber} — ${r.author.fullName}`,
-        `- **Đã hoàn thành:** ${r.workDone}`,
-        r.issues ? `- **Khó khăn:** ${r.issues}` : '',
-        r.nextPlan ? `- **Kế hoạch tiếp theo:** ${r.nextPlan}` : '',
-        r.advisorFeedback ? `- **Nhận xét GVHD:** ${r.advisorFeedback}` : '',
-        r.attachments.length > 0
-          ? `- **Tệp đính kèm:** ${r.attachments.map((a) => a.fileName).join(', ')}`
-          : '',
-        '',
-      ]),
-      `## II. CÔNG VIỆC / CHỨC NĂNG ĐÃ HOÀN THÀNH (${dossier.completedTasks.length})`,
-      ...dossier.completedTasks.map(
-        (t, idx) =>
-          `${idx + 1}. **${t.title}**${t.assignee ? ` (${t.assignee.fullName})` : ''}${t.description ? ` — ${t.description}` : ''}`,
-      ),
-      '',
-      `## III. DANH MỤC TỆP TÀI LIỆU (${dossier.files.length} tệp)`,
-      ...dossier.files.map(
-        (f, idx) => `${idx + 1}. ${f.fileName} — ${f.sourceLabel} (${formatFileSize(f.fileSize)})`,
-      ),
-    ];
-
-    try {
-      await navigator.clipboard.writeText(lines.filter((l) => l !== undefined).join('\n'));
-      toast.success('Đã sao chép toàn bộ nội dung tổng hợp (Markdown) vào bộ nhớ tạm!');
-    } catch {
-      toast.error('Không thể sao chép tự động, vui lòng dùng nút Xuất file Word (.doc)');
-    }
-  };
-
   const copyWeekReport = async (r: WeeklyReport) => {
     const text = [
       `Tuần ${r.weekNumber} (${r.author.fullName}):`,
@@ -242,13 +202,6 @@ export function DocumentHubTab({ projectId }: { projectId: string }) {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            onClick={handleCopyAllMarkdown}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50"
-          >
-            <Copy className="h-4 w-4 text-slate-500" />
-            Sao chép Tổng hợp (Markdown)
-          </button>
           <button
             onClick={handleExportWord}
             disabled={exporting}
