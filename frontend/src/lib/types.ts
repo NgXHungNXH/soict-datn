@@ -377,6 +377,7 @@ export interface ChatMessage {
   fileName?: string | null;
   fileUrl?: string | null;
   fileSize?: number | null;
+  readBy?: { id: string; fullName: string }[];
   createdAt: string;
   sender: Pick<User, 'id' | 'fullName' | 'email' | 'role'>;
 }

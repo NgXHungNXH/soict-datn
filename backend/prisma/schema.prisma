@@ -336,6 +336,7 @@ model Message {
   fileName  String?
   fileUrl   String?
   fileSize  Int?
+  readByIds String[] @default([])
   createdAt DateTime @default(now())
 
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)

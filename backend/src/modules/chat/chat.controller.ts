@@ -27,6 +27,11 @@ export class ChatController {
     return this.chatService.list(projectId, user);
   }
 
+  @Post('read')
+  markRead(@Param('projectId') projectId: string, @CurrentUser() user: AuthUser) {
+    return this.chatService.markRead(projectId, user);
+  }
+
   @Post()
   @ApiConsumes('multipart/form-data', 'application/json')
   @UseInterceptors(

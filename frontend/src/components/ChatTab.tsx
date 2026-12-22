@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Download, Paperclip, Send, X } from 'lucide-react';
+import { Check, CheckCheck, Download, Paperclip, Send, X } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   api,
@@ -39,14 +39,34 @@ export function ChatTab({ projectId, user }: { projectId: string; user: User }) 
     const onMessage = (msg: ChatMessage) => {
       setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
       setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }), 50);
+      if (msg.senderId !== user.id) {
+        api.post(`/projects/${projectId}/messages/read`).catch(() => {});
+      }
+    };
+
+    const onMessagesRead = (payload: {
+      projectId: string;
+      reader: { id: string; fullName: string };
+    }) => {
+      if (payload.projectId !== projectId) return;
+      setMessages((prev) =>
+        prev.map((m) => {
+          if (m.senderId === payload.reader.id) return m;
+          const existing = m.readBy || [];
+          if (existing.some((r) => r.id === payload.reader.id)) return m;
+          return { ...m, readBy: [...existing, payload.reader] };
+        }),
+      );
     };
 
     socket.on('MESSAGE_SENT', onMessage);
+    socket.on('MESSAGES_READ', onMessagesRead);
     return () => {
       socket.emit('LEAVE_PROJECT', { projectId });
       socket.off('MESSAGE_SENT', onMessage);
+      socket.off('MESSAGES_READ', onMessagesRead);
     };
-  }, [projectId]);
+  }, [projectId, user.id]);
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -86,8 +106,10 @@ export function ChatTab({ projectId, user }: { projectId: string; user: User }) 
             Chưa có tin nhắn nào. Hãy bắt đầu trao đổi!
           </div>
         ) : (
-          messages.map((m) => {
+          messages.map((m, idx) => {
             const isMine = m.senderId === user.id;
+            const isLast = idx === messages.length - 1;
+            const readers = (m.readBy || []).filter((r) => r.id !== m.senderId);
             const fileUrl = m.fileUrl ? `${BACKEND_URL}${m.fileUrl}` : null;
             return (
               <div key={m.id} className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}>
@@ -136,6 +158,30 @@ export function ChatTab({ projectId, user }: { projectId: string; user: User }) 
                     </div>
                   )}
                 </div>
+                {isLast && isMine && (
+                  <div
+                    className={`mt-1 inline-flex items-center gap-1 text-[11px] font-medium ${
+                      readers.length > 0 ? 'text-emerald-600' : 'text-slate-400'
+                    }`}
+                    title={
+                      readers.length > 0
+                        ? `Đã xem bởi: ${readers.map((r) => r.fullName).join(', ')}`
+                        : 'Chưa có người xem'
+                    }
+                  >
+                    {readers.length > 0 ? (
+                      <>
+                        <CheckCheck className="h-3.5 w-3.5" />
+                        <span>Đã xem ({readers.map((r) => r.fullName).join(', ')})</span>
+                      </>
+                    ) : (
+                      <>
+                        <Check className="h-3.5 w-3.5" />
+                        <span>Chưa xem</span>
+                      </>
+                    )}
+                  </div>
+                )}
               </div>
             );
           })
