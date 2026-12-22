@@ -17,6 +17,7 @@ export default function ProjectsPage() {
   const [classes, setClasses] = useState<ProjectClass[]>([]);
   const [students, setStudents] = useState<User[]>([]);
   const [activeTab, setActiveTab] = useState<'ALL' | ProjectType>('ALL');
+  const [selectedSemester, setSelectedSemester] = useState('');
   const [selectedClassId, setSelectedClassId] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<'' | ProjectCategory>('');
   const [search, setSearch] = useState('');
@@ -61,8 +62,29 @@ export default function ProjectsPage() {
     if (user) loadData();
   }, [user, loadData]);
 
+  const semesters = Array.from(
+    new Set(
+      [
+        ...classes.map((c) => c.semester || c.course?.semester),
+        ...projects.map((p) => p.projectClass?.semester || p.projectClass?.course?.semester),
+      ].filter((s): s is string => Boolean(s)),
+    ),
+  ).sort((a, b) => b.localeCompare(a));
+
+  const visibleClasses = selectedSemester
+    ? classes.filter((c) => (c.semester || c.course?.semester) === selectedSemester)
+    : classes;
+
+  const semesterFilteredProjects = selectedSemester
+    ? projects.filter(
+        (p) => (p.projectClass?.semester || p.projectClass?.course?.semester) === selectedSemester,
+      )
+    : projects;
+
   const displayedProjects =
-    canCreate && activeTab !== 'ALL' ? projects.filter((p) => p.type === activeTab) : projects;
+    canCreate && activeTab !== 'ALL'
+      ? semesterFilteredProjects.filter((p) => p.type === activeTab)
+      : semesterFilteredProjects;
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -158,7 +180,7 @@ export default function ProjectsPage() {
                 }`}
               >
                 <FolderKanban className="h-4 w-4" />
-                Tất cả ({projects.length})
+                Tất cả ({semesterFilteredProjects.length})
               </button>
               <button
                 onClick={() => setActiveTab('INDIVIDUAL')}
@@ -169,7 +191,7 @@ export default function ProjectsPage() {
                 }`}
               >
                 <UserIcon className="h-4 w-4" />
-                Cá nhân ({projects.filter((p) => p.type === 'INDIVIDUAL').length})
+                Cá nhân ({semesterFilteredProjects.filter((p) => p.type === 'INDIVIDUAL').length})
               </button>
               <button
                 onClick={() => setActiveTab('GROUP')}
@@ -180,7 +202,7 @@ export default function ProjectsPage() {
                 }`}
               >
                 <Users className="h-4 w-4" />
-                Nhóm ({projects.filter((p) => p.type === 'GROUP').length})
+                Nhóm ({semesterFilteredProjects.filter((p) => p.type === 'GROUP').length})
               </button>
             </div>
           ) : (
@@ -189,7 +211,34 @@ export default function ProjectsPage() {
             </div>
           )}
 
-          <div className="flex flex-col gap-2 sm:flex-row">
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+            <select
+              value={selectedSemester}
+              onChange={(e) => {
+                const nextSem = e.target.value;
+                setSelectedSemester(nextSem);
+                if (
+                  nextSem &&
+                  selectedClassId &&
+                  !classes.some(
+                    (c) =>
+                      c.id === selectedClassId &&
+                      (c.semester || c.course?.semester) === nextSem,
+                  )
+                ) {
+                  setSelectedClassId('');
+                }
+              }}
+              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-indigo-500"
+            >
+              <option value="">Tất cả Kỳ</option>
+              {semesters.map((sem) => (
+                <option key={sem} value={sem}>
+                  Kỳ {sem}
+                </option>
+              ))}
+            </select>
+
             <select
               value={selectedCategory}
               onChange={(e) => setSelectedCategory(e.target.value as '' | ProjectCategory)}
@@ -209,7 +258,7 @@ export default function ProjectsPage() {
               className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-indigo-500"
             >
               <option value="">Tất cả Lớp đồ án</option>
-              {classes.map((c) => (
+              {visibleClasses.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.code || c.course.code} — {c.name}
                 </option>
