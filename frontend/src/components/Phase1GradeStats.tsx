@@ -19,11 +19,13 @@ export function Phase1GradeStats({
   enrolledStudents,
   isAdvisor,
   classLabel,
+  onSelectAssignment,
 }: {
   assignments: ClassAssignment[];
   enrolledStudents: Pick<User, 'id' | 'fullName' | 'studentCode' | 'email'>[];
   isAdvisor: boolean;
   classLabel: string;
+  onSelectAssignment?: (assignment: ClassAssignment) => void;
 }) {
   const [countMissingAsZero, setCountMissingAsZero] = useState(false);
 
@@ -283,7 +285,11 @@ export function Phase1GradeStats({
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {studentRows.map((r) => (
-                  <tr key={r.assignment.id} className="hover:bg-slate-50/80">
+                  <tr
+                    key={r.assignment.id}
+                    onClick={() => onSelectAssignment?.(r.assignment)}
+                    className="cursor-pointer transition hover:bg-[#FDF2F4]/40"
+                  >
                     <td className="px-4 py-2.5 text-center font-mono font-semibold text-slate-500">
                       {r.index}
                     </td>
