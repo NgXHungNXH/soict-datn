@@ -53,10 +53,11 @@ export default function DashboardPage() {
       .catch(() => {});
   }, [user]);
 
-  const filteredProjects =
-    user?.role === 'ADVISOR' || user?.role === 'ADMIN'
-      ? projects.filter((p) => p.type === tab)
-      : projects;
+  const isAdvisor = user?.role === 'ADVISOR' || user?.role === 'ADMIN';
+
+  const filteredProjects = isAdvisor
+    ? projects.filter((p) => p.type === tab)
+    : projects;
 
   const upcomingList = appointments.slice(0, 4);
 
@@ -68,13 +69,17 @@ export default function DashboardPage() {
       icon: FolderKanban,
       color: 'bg-indigo-50 text-indigo-600',
     },
-    {
-      label: 'Task hoàn thành',
-      value: overview ? `${overview.doneTasks}/${overview.totalTasks}` : '—',
-      sub: `Tiến độ TB: ${overview?.avgProgress ?? 0}%`,
-      icon: CheckCircle2,
-      color: 'bg-emerald-50 text-emerald-600',
-    },
+    ...(!isAdvisor
+      ? [
+          {
+            label: 'Task hoàn thành',
+            value: overview ? `${overview.doneTasks}/${overview.totalTasks}` : '—',
+            sub: `Tiến độ TB: ${overview?.avgProgress ?? 0}%`,
+            icon: CheckCircle2,
+            color: 'bg-emerald-50 text-emerald-600',
+          },
+        ]
+      : []),
     {
       label: 'Báo cáo chờ duyệt',
       value: overview?.pendingReports ?? '—',
@@ -85,7 +90,11 @@ export default function DashboardPage() {
     {
       label: 'Lịch hẹn sắp tới',
       value: overview?.upcomingAppointments ?? '—',
-      sub: overview?.overdueTasks ? `${overview.overdueTasks} task quá hạn` : 'Không có task quá hạn',
+      sub: isAdvisor
+        ? 'Lịch hẹn tư vấn'
+        : overview?.overdueTasks
+          ? `${overview.overdueTasks} task quá hạn`
+          : 'Không có task quá hạn',
       icon: CalendarClock,
       color: 'bg-violet-50 text-violet-600',
     },
@@ -118,7 +127,11 @@ export default function DashboardPage() {
         </div>
 
         {/* KPI Cards */}
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div
+          className={`grid gap-4 ${
+            isAdvisor ? 'sm:grid-cols-3' : 'sm:grid-cols-2 xl:grid-cols-4'
+          }`}
+        >
           {cards.map((c) => {
             const Icon = c.icon;
             return (
