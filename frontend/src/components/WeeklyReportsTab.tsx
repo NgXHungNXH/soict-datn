@@ -30,7 +30,6 @@ export function WeeklyReportsTab({ project, user }: { project: Project; user: Us
 
   const [reviewingId, setReviewingId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState('');
-  const [score, setScore] = useState('9');
   const [pendingReview, setPendingReview] = useState<{
     reportId: string;
     status: ReportStatus;
@@ -101,7 +100,6 @@ export function WeeklyReportsTab({ project, user }: { project: Project; user: Us
       await api.patch(`/reports/${pendingReview.reportId}/review`, {
         status: pendingReview.status,
         advisorFeedback: feedback,
-        score: score ? Number(score) : undefined,
       });
       toast.success(
         pendingReview.status === 'APPROVED' ? 'Đã duyệt báo cáo' : 'Đã gửi yêu cầu chỉnh sửa',
@@ -224,11 +222,6 @@ export function WeeklyReportsTab({ project, user }: { project: Project; user: Us
                       <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${badge.cls}`}>
                         {badge.label}
                       </span>
-                      {report.score !== null && report.score !== undefined && (
-                        <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700">
-                          Điểm: {report.score}/10
-                        </span>
-                      )}
                     </div>
                     <div className="mt-1 text-xs text-slate-400">
                       Nộp bởi {report.author.fullName} • {formatDateTime(report.submittedAt)}
@@ -239,7 +232,6 @@ export function WeeklyReportsTab({ project, user }: { project: Project; user: Us
                       onClick={() => {
                         setReviewingId(report.id);
                         setFeedback(report.advisorFeedback || '');
-                        setScore(report.score ? String(report.score) : '9');
                       }}
                       className="rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
                     >
@@ -292,28 +284,14 @@ export function WeeklyReportsTab({ project, user }: { project: Project; user: Us
 
                 {isAdvisor && reviewingId === report.id && (
                   <div className="mt-4 space-y-3 rounded-xl border border-indigo-200 bg-indigo-50/40 p-4">
-                    <div className="grid gap-3 sm:grid-cols-4">
-                      <div className="sm:col-span-3">
-                        <label className="mb-1 block text-xs font-medium text-slate-700">Nhận xét</label>
-                        <input
-                          value={feedback}
-                          onChange={(e) => setFeedback(e.target.value)}
-                          placeholder="Góp ý tiến độ tuần này..."
-                          className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-indigo-500"
-                        />
-                      </div>
-                      <div>
-                        <label className="mb-1 block text-xs font-medium text-slate-700">Điểm (/10)</label>
-                        <input
-                          type="number"
-                          min={0}
-                          max={10}
-                          step={0.5}
-                          value={score}
-                          onChange={(e) => setScore(e.target.value)}
-                          className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-indigo-500"
-                        />
-                      </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-700">Nhận xét</label>
+                      <input
+                        value={feedback}
+                        onChange={(e) => setFeedback(e.target.value)}
+                        placeholder="Góp ý tiến độ tuần này..."
+                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-indigo-500"
+                      />
                     </div>
                     <div className="flex flex-wrap justify-end gap-2">
                       <button
@@ -354,10 +332,7 @@ export function WeeklyReportsTab({ project, user }: { project: Project; user: Us
         }
         description={
           pendingReview?.status === 'APPROVED' ? (
-            <>
-              Duyệt báo cáo tuần này với điểm <b>{score || '—'}/10</b> và gửi thông báo cho sinh
-              viên?
-            </>
+            <>Duyệt báo cáo tuần này và gửi thông báo cho sinh viên?</>
           ) : (
             <>Gửi yêu cầu chỉnh sửa báo cáo tuần này kèm nhận xét cho sinh viên?</>
           )

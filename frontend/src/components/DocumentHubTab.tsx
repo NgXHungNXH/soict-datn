@@ -473,11 +473,6 @@ export function DocumentHubTab({ projectId }: { projectId: string }) {
                       <span className="inline-flex rounded-md bg-[#FDF2F4] px-2.5 py-1 font-bold text-[#A11B2C]">
                         Tuần {r.weekNumber}
                       </span>
-                      {r.score !== null && r.score !== undefined && (
-                        <div className="mt-1 text-[11px] font-semibold text-emerald-700">
-                          Điểm: {r.score}/10
-                        </div>
-                      )}
                     </td>
                     <td className="px-4 py-3.5">
                       <div className="font-semibold text-slate-800">{r.author.fullName}</div>
@@ -686,11 +681,6 @@ export function DocumentHubTab({ projectId }: { projectId: string }) {
                   <span className="rounded-md bg-[#FDF2F4] px-2.5 py-0.5 text-xs font-bold text-[#A11B2C]">
                     Báo cáo Tuần {detailReport.weekNumber}
                   </span>
-                  {detailReport.score !== null && detailReport.score !== undefined && (
-                    <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-700">
-                      Điểm: {detailReport.score}/10
-                    </span>
-                  )}
                 </div>
                 <h2 className="mt-2 text-lg font-bold text-slate-900">
                   {detailReport.author.fullName}
