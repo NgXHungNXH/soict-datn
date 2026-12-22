@@ -54,3 +54,20 @@ export class RegisterDto {
   @IsString()
   studentCode?: string;
 }
+
+export class VerifyEmailDto {
+  @ApiProperty({ example: 'gv.moi@soict.hust.edu.vn' })
+  @IsEmail({}, { message: 'Email không hợp lệ' })
+  email: string;
+
+  @ApiProperty({ example: '123456' })
+  @IsString({ message: 'Vui lòng nhập mã xác nhận 6 chữ số' })
+  @MinLength(6, { message: 'Mã xác nhận gồm 6 chữ số' })
+  code: string;
+}
+
+export class ResendVerificationDto {
+  @ApiProperty({ example: 'gv.moi@soict.hust.edu.vn' })
+  @IsEmail({}, { message: 'Email không hợp lệ' })
+  email: string;
+}

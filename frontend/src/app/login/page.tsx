@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  ArrowLeft,
   BookOpen,
   Briefcase,
   FolderKanban,
@@ -9,6 +10,8 @@ import {
   Info,
   KeyRound,
   LogIn,
+  MailCheck,
+  RefreshCw,
   ShieldCheck,
   UserPlus,
 } from 'lucide-react';
@@ -32,7 +35,7 @@ const STUDENT_DEMO_ACCOUNTS = [
 ];
 
 export default function LoginPage() {
-  const { login, register } = useAuth();
+  const { login, register, verifyEmail, resendVerification } = useAuth();
   const [actor, setActor] = useState<ActorTab>('ADVISOR');
   const [mode, setMode] = useState<AuthMode>('LOGIN');
 
@@ -40,17 +43,29 @@ export default function LoginPage() {
   const [identifier, setIdentifier] = useState('gvhd@datn.edu.vn');
   const [password, setPassword] = useState('Password123!');
 
-  // Advisor registration state
+  // Advisor registration & OTP verification state
   const [regFullName, setRegFullName] = useState('');
   const [regEmail, setRegEmail] = useState('');
   const [regPassword, setRegPassword] = useState('');
   const [regConfirmPassword, setRegConfirmPassword] = useState('');
+  const [pendingVerifyEmail, setPendingVerifyEmail] = useState<string | null>(null);
+  const [otpCode, setOtpCode] = useState('');
+  const [resendCooldown, setResendCooldown] = useState(0);
+  const [resending, setResending] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const t = setTimeout(() => setResendCooldown((c) => c - 1), 1000);
+    return () => clearTimeout(t);
+  }, [resendCooldown]);
 
   const switchActor = (next: ActorTab) => {
     setActor(next);
     setMode('LOGIN');
+    setPendingVerifyEmail(null);
+    setOtpCode('');
     if (next === 'ADVISOR') {
       setIdentifier('gvhd@datn.edu.vn');
       setPassword('Password123!');
@@ -71,7 +86,17 @@ export default function LoginPage() {
           : 'Đăng nhập cổng Sinh viên thành công!',
       );
     } catch (err) {
-      toast.error(getApiErrorMessage(err, 'Thông tin đăng nhập không chính xác'));
+      const msg = getApiErrorMessage(err, 'Thông tin đăng nhập không chính xác');
+      if (msg.startsWith('EMAIL_NOT_VERIFIED:')) {
+        const cleanMsg = msg.replace('EMAIL_NOT_VERIFIED:', '').trim();
+        toast.info(cleanMsg);
+        setActor('ADVISOR');
+        setMode('REGISTER');
+        setPendingVerifyEmail(identifier.trim().toLowerCase());
+        setOtpCode('');
+      } else {
+        toast.error(msg);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -89,17 +114,66 @@ export default function LoginPage() {
     }
     setSubmitting(true);
     try {
-      await register({
+      const res = await register({
         fullName: regFullName.trim(),
         email: regEmail.trim(),
         password: regPassword,
         role: 'ADVISOR',
       });
-      toast.success('Đăng ký tài khoản Giảng viên thành công!');
+      if (res.requiresVerification) {
+        setPendingVerifyEmail(res.email || regEmail.trim().toLowerCase());
+        setOtpCode('');
+        setResendCooldown(60);
+        if (res.mailDelivered === false) {
+          toast.warning(res.message || 'Máy chủ chưa cấu hình SMTP để gửi email.');
+        } else {
+          toast.success(
+            res.message || `Đã gửi mã xác nhận 6 chữ số tới ${res.email || regEmail.trim()}!`,
+          );
+        }
+      } else {
+        toast.success('Đăng ký tài khoản Giảng viên thành công!');
+      }
     } catch (err) {
       toast.error(getApiErrorMessage(err));
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleVerifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pendingVerifyEmail) return;
+    if (otpCode.trim().length !== 6) {
+      toast.error('Vui lòng nhập đủ 6 chữ số mã xác nhận');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await verifyEmail(pendingVerifyEmail, otpCode.trim());
+      toast.success('Xác nhận email thành công! Chào mừng thầy/cô đến với SoICT Portal.');
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'Mã xác nhận không hợp lệ'));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleResendOtp = async () => {
+    if (!pendingVerifyEmail || resendCooldown > 0 || resending) return;
+    setResending(true);
+    try {
+      const res = await resendVerification(pendingVerifyEmail);
+      setResendCooldown(60);
+      if (res.mailDelivered === false) {
+        toast.warning(res.message || 'Máy chủ chưa cấu hình SMTP.');
+      } else {
+        toast.success(res.message || 'Đã gửi lại mã xác nhận mới về email của bạn!');
+      }
+    } catch (err) {
+      toast.error(getApiErrorMessage(err));
+    } finally {
+      setResending(false);
     }
   };
 
@@ -368,8 +442,76 @@ export default function LoginPage() {
               </form>
             )}
 
-            {/* ==================== ADVISOR: REGISTER ==================== */}
-            {actor === 'ADVISOR' && mode === 'REGISTER' && (
+            {/* ==================== ADVISOR: REGISTER / VERIFY EMAIL ==================== */}
+            {actor === 'ADVISOR' && mode === 'REGISTER' && pendingVerifyEmail && (
+              <form onSubmit={handleVerifyOtp} className="mt-6 space-y-4">
+                <div className="rounded-2xl border border-[#f9d0d7] bg-[#FDF2F4] p-4">
+                  <div className="flex items-center gap-2 text-sm font-bold text-[#8C1524]">
+                    <MailCheck className="h-4 w-4 text-[#C02135]" />
+                    Xác nhận địa chỉ Email Giảng viên
+                  </div>
+                  <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+                    Mã xác nhận gồm <b>6 chữ số</b> đã được gửi tới{' '}
+                    <b className="text-slate-900">{pendingVerifyEmail}</b>. Vui lòng kiểm tra hộp
+                    thư đến (hoặc thư mục Spam) và nhập mã bên dưới để kích hoạt tài khoản.
+                  </p>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                    Mã xác nhận OTP (6 chữ số) *
+                  </label>
+                  <input
+                    required
+                    inputMode="numeric"
+                    maxLength={6}
+                    value={otpCode}
+                    onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    className="w-full rounded-xl border border-slate-200 px-4 py-3 text-center font-mono text-2xl font-bold tracking-[0.5em] text-slate-900 outline-none transition focus:border-[#C02135] focus:ring-2 focus:ring-[#FCE7EA]"
+                    placeholder="••••••"
+                    autoFocus
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={submitting || otpCode.length !== 6}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#C02135] px-4 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-[#A11B2C] disabled:opacity-60"
+                >
+                  <MailCheck className="h-4 w-4" />
+                  {submitting ? 'Đang xác nhận...' : 'Xác nhận Email & Đăng nhập'}
+                </button>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPendingVerifyEmail(null);
+                      setOtpCode('');
+                    }}
+                    className="inline-flex items-center gap-1 font-semibold text-slate-500 hover:text-slate-800"
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" />
+                    Đổi email khác
+                  </button>
+                  <button
+                    type="button"
+                    disabled={resendCooldown > 0 || resending}
+                    onClick={handleResendOtp}
+                    className="inline-flex items-center gap-1 font-bold text-[#C02135] hover:underline disabled:cursor-not-allowed disabled:text-slate-400 disabled:no-underline"
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${resending ? 'animate-spin' : ''}`} />
+                    {resendCooldown > 0
+                      ? `Gửi lại mã sau ${resendCooldown}s`
+                      : resending
+                        ? 'Đang gửi lại...'
+                        : 'Gửi lại mã OTP'}
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {actor === 'ADVISOR' && mode === 'REGISTER' && !pendingVerifyEmail && (
               <form onSubmit={handleAdvisorRegister} className="mt-6 space-y-4">
                 <div>
                   <label className="mb-1.5 block text-xs font-semibold text-slate-700">

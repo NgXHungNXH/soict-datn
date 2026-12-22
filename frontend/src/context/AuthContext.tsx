@@ -6,6 +6,13 @@ import { api } from '@/lib/api';
 import { disconnectSocket } from '@/lib/socket';
 import type { User } from '@/lib/types';
 
+export interface RegisterResult {
+  requiresVerification?: boolean;
+  email?: string;
+  mailDelivered?: boolean;
+  message?: string;
+}
+
 interface AuthContextValue {
   user: User | null;
   loading: boolean;
@@ -20,7 +27,9 @@ interface AuthContextValue {
     fullName: string;
     role?: 'ADVISOR' | 'STUDENT';
     studentCode?: string;
-  }) => Promise<void>;
+  }) => Promise<RegisterResult>;
+  verifyEmail: (email: string, code: string) => Promise<void>;
+  resendVerification: (email: string) => Promise<{ message?: string; mailDelivered?: boolean }>;
   logout: () => void;
   refreshUser: () => Promise<void>;
 }
@@ -71,11 +80,32 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     fullName: string;
     role?: 'ADVISOR' | 'STUDENT';
     studentCode?: string;
-  }) => {
+  }): Promise<RegisterResult> => {
     const { data } = await api.post('/auth/register', payload);
+    if (data.requiresVerification) {
+      return {
+        requiresVerification: true,
+        email: data.email,
+        mailDelivered: data.mailDelivered,
+        message: data.message,
+      };
+    }
     localStorage.setItem('datn_token', data.accessToken);
     setUser(data.user);
     router.push('/dashboard');
+    return { requiresVerification: false };
+  };
+
+  const verifyEmail = async (email: string, code: string) => {
+    const { data } = await api.post('/auth/verify-email', { email, code });
+    localStorage.setItem('datn_token', data.accessToken);
+    setUser(data.user);
+    router.push('/dashboard');
+  };
+
+  const resendVerification = async (email: string) => {
+    const { data } = await api.post('/auth/resend-verification', { email });
+    return { message: data.message, mailDelivered: data.mailDelivered };
   };
 
   const logout = () => {
@@ -86,7 +116,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout, refreshUser }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        loading,
+        login,
+        register,
+        verifyEmail,
+        resendVerification,
+        logout,
+        refreshUser,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );

@@ -89,9 +89,12 @@ model User {
   studentCode  String?
   role         SystemRole @default(STUDENT)
   avatarUrl    String?
-  isActive     Boolean    @default(true)
-  mustChangePassword Boolean @default(false)
-  createdAt    DateTime   @default(now())
+  isActive                   Boolean   @default(true)
+  mustChangePassword         Boolean   @default(false)
+  emailVerified              Boolean   @default(true)
+  emailVerificationCode      String?
+  emailVerificationExpiresAt DateTime?
+  createdAt                  DateTime  @default(now())
   updatedAt    DateTime   @updatedAt
 
   advisedClasses  ProjectClass[]    @relation("ClassAdvisor")
