@@ -233,9 +233,7 @@ export default function ProjectDetailPage() {
       label: user.role === 'STUDENT' ? 'Điểm đồ án' : 'Chấm điểm',
       icon: Award,
     },
-    ...(user.role === 'STUDENT'
-      ? [{ key: 'documents' as TabKey, label: 'Tổng hợp Tài liệu', icon: FileArchive }]
-      : []),
+    { key: 'documents', label: 'Tổng hợp Tài liệu', icon: FileArchive },
     { key: 'appointments', label: 'Lịch hẹn', icon: Calendar },
     { key: 'analytics', label: 'Tiến độ & Đóng góp (%)', icon: BarChart3 },
     { key: 'chat', label: 'Trao đổi', icon: MessageSquare },
