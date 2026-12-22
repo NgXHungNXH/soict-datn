@@ -25,6 +25,7 @@ export function AppointmentsPanel({
   projects?: Project[];
 }) {
   const [appointments, setAppointments] = useState<Appointment[]>([]);
+  const [detailAppt, setDetailAppt] = useState<Appointment | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [rescheduleTarget, setRescheduleTarget] = useState<Appointment | null>(null);
   const [proposedTime, setProposedTime] = useState('');
@@ -219,14 +220,20 @@ export function AppointmentsPanel({
                 appointments.map((appt, index) => {
                   const meta = STATUS_META[appt.status];
                   return (
-                    <tr key={appt.id} className="hover:bg-slate-50/80">
+                    <tr
+                      key={appt.id}
+                      onClick={() => setDetailAppt(appt)}
+                      className="cursor-pointer transition hover:bg-[#FDF2F4]/40"
+                    >
                       <td className="px-4 py-3.5 text-center font-mono font-semibold text-slate-500">
                         {index + 1}
                       </td>
                       <td className="max-w-xs px-4 py-3.5">
                         <div className="font-bold text-slate-900">{appt.title}</div>
                         {appt.notes && (
-                          <div className="mt-0.5 text-[11px] text-slate-500">{appt.notes}</div>
+                          <div className="mt-0.5 line-clamp-2 text-[11px] text-slate-500">
+                            {appt.notes}
+                          </div>
                         )}
                       </td>
                       {!project && (
@@ -266,6 +273,7 @@ export function AppointmentsPanel({
                             href={appt.locationOrLink}
                             target="_blank"
                             rel="noreferrer"
+                            onClick={(e) => e.stopPropagation()}
                             className="block truncate text-[11px] text-indigo-600 underline"
                           >
                             {appt.locationOrLink}
@@ -281,7 +289,10 @@ export function AppointmentsPanel({
                           {meta.label}
                         </span>
                       </td>
-                      <td className="px-5 py-3.5 text-right">
+                      <td
+                        className="px-5 py-3.5 text-right"
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
                           {canRespondAsStudent(appt) && appt.status === 'PENDING' && (
                             <>
@@ -333,6 +344,168 @@ export function AppointmentsPanel({
           </table>
         </div>
       </div>
+
+      {/* Appointment Detail Modal (Zoom View) */}
+      {detailAppt && (
+        <div
+          onClick={() => setDetailAppt(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl sm:p-7"
+          >
+            <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${STATUS_META[detailAppt.status].cls}`}
+                  >
+                    {STATUS_META[detailAppt.status].label}
+                  </span>
+                  <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700">
+                    {detailAppt.mode === 'ONLINE' ? (
+                      <Video className="h-3.5 w-3.5 text-[#C02135]" />
+                    ) : (
+                      <MapPin className="h-3.5 w-3.5 text-rose-600" />
+                    )}
+                    {detailAppt.mode}
+                  </span>
+                </div>
+                <h2 className="mt-2.5 text-xl font-bold text-slate-900">{detailAppt.title}</h2>
+                {detailAppt.project?.title && (
+                  <div className="mt-1 text-xs font-semibold text-[#A11B2C]">
+                    Đồ án: {detailAppt.project.title}
+                  </div>
+                )}
+              </div>
+              <button
+                onClick={() => setDetailAppt(null)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="mt-5 space-y-4">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+                  <div className="text-[11px] font-bold uppercase text-slate-400">Thời gian hẹn</div>
+                  <div className="mt-1 flex items-center gap-1.5 text-sm font-bold text-slate-900">
+                    <Clock className="h-4 w-4 text-[#C02135]" />
+                    {formatDateTime(detailAppt.startTime)}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+                  <div className="text-[11px] font-bold uppercase text-slate-400">
+                    {detailAppt.mode === 'ONLINE' ? 'Link Meeting' : 'Địa điểm phòng họp'}
+                  </div>
+                  <div className="mt-1 text-sm font-semibold">
+                    {detailAppt.locationOrLink.startsWith('http') ? (
+                      <a
+                        href={detailAppt.locationOrLink}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="break-all text-[#A11B2C] underline"
+                      >
+                        {detailAppt.locationOrLink}
+                      </a>
+                    ) : (
+                      <span className="text-slate-800">{detailAppt.locationOrLink}</span>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <div className="mb-1.5 text-xs font-bold uppercase tracking-wide text-slate-400">
+                  Nội dung / Ghi chú buổi hẹn
+                </div>
+                <div className="min-h-[90px] whitespace-pre-line rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm leading-relaxed text-slate-800">
+                  {detailAppt.notes || 'Không có ghi chú thêm.'}
+                </div>
+              </div>
+
+              {detailAppt.status === 'RESCHEDULE_REQUESTED' && (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-900">
+                  <div className="font-bold">
+                    Đề xuất khung giờ mới: {formatDateTime(detailAppt.proposedTime)}
+                  </div>
+                  {detailAppt.rescheduleReason && (
+                    <div className="mt-1">
+                      <b>Lý do:</b> {detailAppt.rescheduleReason}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="mt-6 flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4">
+              <button
+                type="button"
+                onClick={() => setDetailAppt(null)}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+              >
+                Đóng
+              </button>
+              {canRespondAsStudent(detailAppt) && detailAppt.status === 'PENDING' && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = detailAppt;
+                      setDetailAppt(null);
+                      setRescheduleTarget(target);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    Đề xuất đổi lịch
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const id = detailAppt.id;
+                      setDetailAppt(null);
+                      handleConfirm(id);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+                  >
+                    <Check className="h-3.5 w-3.5" />
+                    Xác nhận tham gia
+                  </button>
+                </>
+              )}
+              {canCreate && detailAppt.status === 'RESCHEDULE_REQUESTED' && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const id = detailAppt.id;
+                      setDetailAppt(null);
+                      handleRespond(id, false);
+                    }}
+                    className="rounded-xl border border-rose-200 px-4 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50"
+                  >
+                    Từ chối
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const id = detailAppt.id;
+                      setDetailAppt(null);
+                      handleRespond(id, true);
+                    }}
+                    className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+                  >
+                    Đồng ý đổi lịch
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Create Appointment Modal */}
       {showCreate && (

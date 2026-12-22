@@ -11,6 +11,7 @@ import {
   FolderOpen,
   Paperclip,
   Search,
+  X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -98,6 +99,9 @@ export function DocumentHubTab({ projectId }: { projectId: string }) {
   >('ALL');
   const [search, setSearch] = useState('');
   const [exporting, setExporting] = useState(false);
+  const [detailFile, setDetailFile] = useState<DossierFile | null>(null);
+  const [detailReport, setDetailReport] = useState<WeeklyReport | null>(null);
+  const [detailTask, setDetailTask] = useState<DossierCompletedTask | null>(null);
 
   useEffect(() => {
     setLoading(true);
@@ -370,7 +374,11 @@ export function DocumentHubTab({ projectId }: { projectId: string }) {
                 filteredFiles.map((f, idx) => {
                   const meta = SOURCE_META[f.source];
                   return (
-                    <tr key={f.id} className="hover:bg-slate-50/80">
+                    <tr
+                      key={f.id}
+                      onClick={() => setDetailFile(f)}
+                      className="cursor-pointer transition hover:bg-[#FDF2F4]/40"
+                    >
                       <td className="px-4 py-3 text-center font-mono font-semibold text-slate-500">
                         {idx + 1}
                       </td>
@@ -379,6 +387,7 @@ export function DocumentHubTab({ projectId }: { projectId: string }) {
                           href={`${BACKEND_URL}${f.fileUrl}`}
                           target="_blank"
                           rel="noreferrer"
+                          onClick={(e) => e.stopPropagation()}
                           className="inline-flex items-center gap-1.5 font-semibold text-[#A11B2C] hover:underline"
                         >
                           <Paperclip className="h-3.5 w-3.5 shrink-0" />
@@ -400,7 +409,10 @@ export function DocumentHubTab({ projectId }: { projectId: string }) {
                       <td className="px-4 py-3 text-[11px] text-slate-500">
                         {formatDateTime(f.createdAt)}
                       </td>
-                      <td className="px-5 py-3 text-right">
+                      <td
+                        className="px-5 py-3 text-right"
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         <a
                           href={`${BACKEND_URL}${f.fileUrl}`}
                           target="_blank"
@@ -452,7 +464,11 @@ export function DocumentHubTab({ projectId }: { projectId: string }) {
                 </tr>
               ) : (
                 dossier.weeklyReports.map((r) => (
-                  <tr key={r.id} className="align-top hover:bg-slate-50/80">
+                  <tr
+                    key={r.id}
+                    onClick={() => setDetailReport(r)}
+                    className="cursor-pointer align-top transition hover:bg-[#FDF2F4]/40"
+                  >
                     <td className="px-4 py-3.5">
                       <span className="inline-flex rounded-md bg-[#FDF2F4] px-2.5 py-1 font-bold text-[#A11B2C]">
                         Tuần {r.weekNumber}
@@ -485,7 +501,7 @@ export function DocumentHubTab({ projectId }: { projectId: string }) {
                     <td className="max-w-xs px-4 py-3.5 text-[11px] text-emerald-800">
                       {r.advisorFeedback || <span className="text-slate-400">—</span>}
                     </td>
-                    <td className="px-4 py-3.5">
+                    <td className="px-4 py-3.5" onClick={(e) => e.stopPropagation()}>
                       {r.attachments.length === 0 ? (
                         <span className="text-slate-400">—</span>
                       ) : (
@@ -505,7 +521,10 @@ export function DocumentHubTab({ projectId }: { projectId: string }) {
                         </div>
                       )}
                     </td>
-                    <td className="px-5 py-3.5 text-right">
+                    <td
+                      className="px-5 py-3.5 text-right"
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       <button
                         onClick={() => copyWeekReport(r)}
                         className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
@@ -553,7 +572,11 @@ export function DocumentHubTab({ projectId }: { projectId: string }) {
                 </tr>
               ) : (
                 dossier.completedTasks.map((t, idx) => (
-                  <tr key={t.id} className="hover:bg-slate-50/80">
+                  <tr
+                    key={t.id}
+                    onClick={() => setDetailTask(t)}
+                    className="cursor-pointer transition hover:bg-[#FDF2F4]/40"
+                  >
                     <td className="px-4 py-3 text-center font-mono font-semibold text-slate-500">
                       {idx + 1}
                     </td>
@@ -577,6 +600,249 @@ export function DocumentHubTab({ projectId }: { projectId: string }) {
           </table>
         </div>
       </div>
+
+      {/* Modal 1: File Detail */}
+      {detailFile && (
+        <div
+          onClick={() => setDetailFile(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-xl rounded-2xl bg-white p-6 shadow-2xl sm:p-7"
+          >
+            <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
+              <div>
+                <span
+                  className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold ${SOURCE_META[detailFile.source].cls}`}
+                >
+                  {SOURCE_META[detailFile.source].label}
+                </span>
+                <h2 className="mt-2 break-all text-lg font-bold text-slate-900">
+                  {detailFile.fileName}
+                </h2>
+              </div>
+              <button
+                onClick={() => setDetailFile(null)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="mt-4 space-y-2.5 text-sm text-slate-700">
+              <div>
+                <span className="text-xs font-semibold text-slate-400">Nguồn / Ngữ cảnh:</span>
+                <div className="font-semibold text-slate-800">{detailFile.sourceLabel}</div>
+              </div>
+              <div className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3.5 text-xs">
+                <div>
+                  <span className="text-slate-400">Người tải lên:</span>
+                  <div className="font-bold text-slate-800">{detailFile.uploadedBy}</div>
+                </div>
+                <div>
+                  <span className="text-slate-400">Dung lượng &amp; Thời gian:</span>
+                  <div className="font-bold text-slate-800">
+                    {formatFileSize(detailFile.fileSize)} • {formatDateTime(detailFile.createdAt)}
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div className="mt-6 flex justify-end gap-2 border-t border-slate-100 pt-4">
+              <button
+                type="button"
+                onClick={() => setDetailFile(null)}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600"
+              >
+                Đóng
+              </button>
+              <a
+                href={`${BACKEND_URL}${detailFile.fileUrl}`}
+                target="_blank"
+                rel="noreferrer"
+                download={detailFile.fileName}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#C02135] px-5 py-2 text-xs font-semibold text-white hover:bg-[#A11B2C]"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Tải tệp về
+              </a>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal 2: Weekly Report Detail */}
+      {detailReport && (
+        <div
+          onClick={() => setDetailReport(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl sm:p-7"
+          >
+            <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-md bg-[#FDF2F4] px-2.5 py-0.5 text-xs font-bold text-[#A11B2C]">
+                    Báo cáo Tuần {detailReport.weekNumber}
+                  </span>
+                  {detailReport.score !== null && detailReport.score !== undefined && (
+                    <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-700">
+                      Điểm: {detailReport.score}/10
+                    </span>
+                  )}
+                </div>
+                <h2 className="mt-2 text-lg font-bold text-slate-900">
+                  {detailReport.author.fullName}
+                </h2>
+                <div className="text-xs text-slate-500">
+                  Nộp lúc: {formatDateTime(detailReport.submittedAt)}
+                </div>
+              </div>
+              <button
+                onClick={() => setDetailReport(null)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="mt-5 space-y-4">
+              <div>
+                <div className="mb-1 text-xs font-bold uppercase text-slate-400">
+                  Công việc đã hoàn thành
+                </div>
+                <div className="whitespace-pre-line rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm leading-relaxed text-slate-800">
+                  {detailReport.workDone}
+                </div>
+              </div>
+              {detailReport.issues && (
+                <div>
+                  <div className="mb-1 text-xs font-bold uppercase text-amber-600">Khó khăn</div>
+                  <div className="whitespace-pre-line rounded-xl border border-amber-200 bg-amber-50/70 p-4 text-sm text-amber-900">
+                    {detailReport.issues}
+                  </div>
+                </div>
+              )}
+              {detailReport.nextPlan && (
+                <div>
+                  <div className="mb-1 text-xs font-bold uppercase text-slate-400">
+                    Kế hoạch tuần tiếp theo
+                  </div>
+                  <div className="whitespace-pre-line rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-800">
+                    {detailReport.nextPlan}
+                  </div>
+                </div>
+              )}
+              {detailReport.advisorFeedback && (
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 text-sm text-emerald-900">
+                  <b>Nhận xét của GVHD:</b> {detailReport.advisorFeedback}
+                </div>
+              )}
+              {detailReport.attachments.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {detailReport.attachments.map((a) => (
+                    <a
+                      key={a.id}
+                      href={`${BACKEND_URL}${a.fileUrl}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-[#A11B2C] hover:bg-[#FDF2F4]"
+                    >
+                      <Paperclip className="h-3.5 w-3.5" />
+                      {a.fileName} ({formatFileSize(a.fileSize)})
+                    </a>
+                  ))}
+                </div>
+              )}
+            </div>
+            <div className="mt-6 flex justify-end gap-2 border-t border-slate-100 pt-4">
+              <button
+                type="button"
+                onClick={() => setDetailReport(null)}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600"
+              >
+                Đóng
+              </button>
+              <button
+                type="button"
+                onClick={() => copyWeekReport(detailReport)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#C02135] px-4 py-2 text-xs font-semibold text-white hover:bg-[#A11B2C]"
+              >
+                <Copy className="h-3.5 w-3.5" />
+                Sao chép nội dung
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal 3: Completed Task Detail */}
+      {detailTask && (
+        <div
+          onClick={() => setDetailTask(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl sm:p-7"
+          >
+            <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
+              <div>
+                <span className="inline-flex rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
+                  Đã hoàn thành (DONE)
+                </span>
+                <h2 className="mt-2 text-xl font-bold text-slate-900">{detailTask.title}</h2>
+                <div className="mt-1 text-xs text-slate-500">
+                  Người thực hiện: <b>{detailTask.assignee?.fullName || '—'}</b> • Cột mốc:{' '}
+                  <b>{detailTask.milestone?.title || '—'}</b> • Hoàn thành:{' '}
+                  {formatDateTime(detailTask.completedAt)}
+                </div>
+              </div>
+              <button
+                onClick={() => setDetailTask(null)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="mt-5 space-y-4">
+              <div>
+                <div className="mb-1 text-xs font-bold uppercase text-slate-400">
+                  Mô tả chi tiết
+                </div>
+                <div className="min-h-[90px] whitespace-pre-line rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm leading-relaxed text-slate-800">
+                  {detailTask.description || 'Không có mô tả chi tiết.'}
+                </div>
+              </div>
+              {detailTask.attachments.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {detailTask.attachments.map((a) => (
+                    <a
+                      key={a.id}
+                      href={`${BACKEND_URL}${a.fileUrl}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-[#A11B2C] hover:bg-[#FDF2F4]"
+                    >
+                      <Paperclip className="h-3.5 w-3.5" />
+                      {a.fileName} ({formatFileSize(a.fileSize)})
+                    </a>
+                  ))}
+                </div>
+              )}
+            </div>
+            <div className="mt-6 flex justify-end border-t border-slate-100 pt-4">
+              <button
+                type="button"
+                onClick={() => setDetailTask(null)}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600"
+              >
+                Đóng
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
