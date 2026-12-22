@@ -57,6 +57,32 @@ export class RespondRescheduleDto {
   approve: boolean;
 }
 
+export class UpdateAppointmentDto {
+  @IsOptional()
+  @IsString()
+  title?: string;
+
+  @IsOptional()
+  @IsDateString()
+  startTime?: string;
+
+  @IsOptional()
+  @IsDateString()
+  endTime?: string;
+
+  @IsOptional()
+  @IsEnum(AppointmentMode)
+  mode?: AppointmentMode;
+
+  @IsOptional()
+  @IsString()
+  locationOrLink?: string;
+
+  @IsOptional()
+  @IsString()
+  notes?: string;
+}
+
 @Injectable()
 export class AppointmentsService {
   private readonly logger = new Logger(AppointmentsService.name);
@@ -266,6 +292,129 @@ export class AppointmentsService {
     });
 
     return appointment;
+  }
+
+  async update(id: string, dto: UpdateAppointmentDto, user: AuthUser) {
+    const appt = await this.prisma.appointment.findUnique({
+      where: { id },
+      include: {
+        project: {
+          include: {
+            members: { include: { user: { select: { id: true, email: true } } } },
+          },
+        },
+        projectClass: {
+          include: {
+            enrollments: { include: { student: { select: { id: true, email: true } } } },
+          },
+        },
+      },
+    });
+    if (!appt) throw new NotFoundException('Không tìm thấy lịch hẹn');
+
+    const ownerAdvisorId = appt.project?.advisorId || appt.projectClass?.advisorId;
+    if (user.role !== SystemRole.ADMIN && ownerAdvisorId !== user.id) {
+      throw new ForbiddenException('Chỉ GVHD quản lý mới có quyền chỉnh sửa lịch hẹn này');
+    }
+
+    const data: any = {};
+    if (dto.title !== undefined) data.title = dto.title.trim();
+    if (dto.mode !== undefined) data.mode = dto.mode;
+    if (dto.locationOrLink !== undefined) data.locationOrLink = dto.locationOrLink.trim();
+    if (dto.notes !== undefined) data.notes = dto.notes.trim() || null;
+    if (dto.startTime !== undefined) {
+      const start = new Date(dto.startTime);
+      if (isNaN(start.getTime())) {
+        throw new BadRequestException('Thời gian bắt đầu không hợp lệ');
+      }
+      data.startTime = start;
+      data.endTime = dto.endTime
+        ? new Date(dto.endTime)
+        : new Date(start.getTime() + 60 * 60 * 1000);
+      data.reminderSent = false;
+    }
+
+    const updated = await this.prisma.appointment.update({
+      where: { id },
+      data,
+      include: {
+        project: { select: { id: true, title: true, type: true } },
+        projectClass: { select: { id: true, code: true, name: true, semester: true } },
+        creator: { select: { id: true, fullName: true, email: true } },
+      },
+    });
+
+    const recipientIds = appt.project
+      ? appt.project.members.map((m) => m.userId)
+      : appt.projectClass?.enrollments.map((e) => e.studentId) || [];
+
+    if (recipientIds.length > 0) {
+      await this.notifications.createMany(recipientIds, {
+        title: `GVHD đã cập nhật lịch hẹn: ${updated.title}`,
+        body: `Thời gian: ${updated.startTime.toLocaleString('vi-VN')} (${updated.mode})`,
+        type: 'APPOINTMENT_CREATED',
+        link: appt.projectId ? `/projects/${appt.projectId}?tab=appointments` : '/appointments',
+      });
+    }
+
+    await this.audit.log({
+      actorId: user.id,
+      action: 'UPDATE_APPOINTMENT',
+      entityType: 'Appointment',
+      entityId: id,
+      metadata: { title: updated.title, startTime: updated.startTime },
+    });
+
+    return updated;
+  }
+
+  async remove(id: string, user: AuthUser) {
+    const appt = await this.prisma.appointment.findUnique({
+      where: { id },
+      include: {
+        project: {
+          include: {
+            members: { select: { userId: true } },
+          },
+        },
+        projectClass: {
+          include: {
+            enrollments: { select: { studentId: true } },
+          },
+        },
+      },
+    });
+    if (!appt) throw new NotFoundException('Không tìm thấy lịch hẹn');
+
+    const ownerAdvisorId = appt.project?.advisorId || appt.projectClass?.advisorId;
+    if (user.role !== SystemRole.ADMIN && ownerAdvisorId !== user.id) {
+      throw new ForbiddenException('Chỉ GVHD quản lý mới có quyền xóa lịch hẹn này');
+    }
+
+    const recipientIds = appt.project
+      ? appt.project.members.map((m) => m.userId)
+      : appt.projectClass?.enrollments.map((e) => e.studentId) || [];
+
+    await this.prisma.appointment.delete({ where: { id } });
+
+    if (recipientIds.length > 0) {
+      await this.notifications.createMany(recipientIds, {
+        title: `GVHD đã hủy lịch hẹn: ${appt.title}`,
+        body: `Buổi hẹn lúc ${appt.startTime.toLocaleString('vi-VN')} đã bị xóa bởi giảng viên.`,
+        type: 'APPOINTMENT_CANCELLED',
+        link: '/appointments',
+      });
+    }
+
+    await this.audit.log({
+      actorId: user.id,
+      action: 'DELETE_APPOINTMENT',
+      entityType: 'Appointment',
+      entityId: id,
+      metadata: { title: appt.title },
+    });
+
+    return { deleted: true };
   }
 
   async confirm(id: string, user: AuthUser) {

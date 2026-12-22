@@ -1,7 +1,18 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Calendar, Check, Clock, MapPin, Plus, RefreshCw, Video, X } from 'lucide-react';
+import {
+  Calendar,
+  Check,
+  Clock,
+  MapPin,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Trash2,
+  Video,
+  X,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import { api, formatDateTime, getApiErrorMessage } from '@/lib/api';
 import type {
@@ -36,6 +47,14 @@ export function AppointmentsPanel({
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [detailAppt, setDetailAppt] = useState<Appointment | null>(null);
   const [showCreate, setShowCreate] = useState(false);
+  const [editTarget, setEditTarget] = useState<Appointment | null>(null);
+  const [editForm, setEditForm] = useState({
+    title: '',
+    startTime: '',
+    mode: 'ONLINE' as AppointmentMode,
+    locationOrLink: '',
+    notes: '',
+  });
   const [scope, setScope] = useState<'PROJECT' | 'CLASS'>('PROJECT');
   const [rescheduleTarget, setRescheduleTarget] = useState<Appointment | null>(null);
   const [proposedTime, setProposedTime] = useState('');
@@ -171,6 +190,81 @@ export function AppointmentsPanel({
         try {
           await api.patch(`/appointments/${id}/respond-reschedule`, { approve });
           toast.success(approve ? 'Đã đồng ý đổi lịch' : 'Đã từ chối đề xuất đổi lịch');
+          load();
+        } catch (err) {
+          toast.error(getApiErrorMessage(err));
+        }
+      },
+    });
+  };
+
+  const toLocalDateTimeInput = (iso?: string | null) => {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+
+  const openEditModal = (appt: Appointment) => {
+    setEditTarget(appt);
+    setEditForm({
+      title: appt.title,
+      startTime: toLocalDateTimeInput(appt.startTime),
+      mode: appt.mode,
+      locationOrLink: appt.locationOrLink,
+      notes: appt.notes || '',
+    });
+  };
+
+  const handleEditSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editTarget) return;
+    const target = editTarget;
+    setConfirmState({
+      title: 'Xác nhận chỉnh sửa lịch hẹn',
+      description: (
+        <>
+          Lưu các thay đổi cho buổi hẹn <b>{editForm.title}</b> và gửi thông báo cập nhật tới sinh
+          viên?
+        </>
+      ),
+      confirmLabel: 'Lưu thay đổi',
+      variant: 'primary',
+      action: async () => {
+        try {
+          await api.patch(`/appointments/${target.id}`, {
+            title: editForm.title,
+            startTime: new Date(editForm.startTime).toISOString(),
+            mode: editForm.mode,
+            locationOrLink: editForm.locationOrLink,
+            notes: editForm.notes,
+          });
+          toast.success('Đã cập nhật lịch hẹn thành công!');
+          setEditTarget(null);
+          load();
+        } catch (err) {
+          toast.error(getApiErrorMessage(err));
+        }
+      },
+    });
+  };
+
+  const handleDeleteAppointment = (appt: Appointment) => {
+    setConfirmState({
+      title: 'Xác nhận xóa lịch hẹn',
+      description: (
+        <>
+          Bạn có chắc muốn xóa buổi hẹn <b>{appt.title}</b> lúc {formatDateTime(appt.startTime)}?
+          Sinh viên sẽ nhận được thông báo hủy lịch.
+        </>
+      ),
+      confirmLabel: 'Xóa lịch hẹn',
+      variant: 'danger',
+      action: async () => {
+        try {
+          await api.delete(`/appointments/${appt.id}`);
+          toast.success('Đã xóa lịch hẹn');
           load();
         } catch (err) {
           toast.error(getApiErrorMessage(err));
@@ -375,10 +469,28 @@ export function AppointmentsPanel({
                             </>
                           )}
 
-                          {!(canRespondAsStudent(appt) && appt.status === 'PENDING') &&
-                            !(canCreate && appt.status === 'RESCHEDULE_REQUESTED') && (
-                              <span className="text-[11px] text-slate-400">—</span>
-                            )}
+                          {canCreate && (
+                            <>
+                              <button
+                                onClick={() => openEditModal(appt)}
+                                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-[#C02135]"
+                                title="Chỉnh sửa lịch hẹn"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                onClick={() => handleDeleteAppointment(appt)}
+                                className="rounded-lg p-1.5 text-rose-500 hover:bg-rose-50"
+                                title="Xóa lịch hẹn"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </>
+                          )}
+
+                          {!canCreate && !(canRespondAsStudent(appt) && appt.status === 'PENDING') && (
+                            <span className="text-[11px] text-slate-400">—</span>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -547,7 +659,129 @@ export function AppointmentsPanel({
                   </button>
                 </>
               )}
+              {canCreate && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = detailAppt;
+                      setDetailAppt(null);
+                      openEditModal(target);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                    Chỉnh sửa
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = detailAppt;
+                      setDetailAppt(null);
+                      handleDeleteAppointment(target);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-100"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Xóa lịch
+                  </button>
+                </>
+              )}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Appointment Modal */}
+      {editTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl sm:p-7">
+            <div className="mb-5 flex items-center justify-between">
+              <h2 className="text-lg font-bold text-slate-900">Chỉnh sửa lịch hẹn</h2>
+              <button
+                onClick={() => setEditTarget(null)}
+                className="rounded-lg p-1 hover:bg-slate-100"
+              >
+                <X className="h-5 w-5 text-slate-500" />
+              </button>
+            </div>
+            <form onSubmit={handleEditSubmit} className="space-y-4">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700">
+                  Tiêu đề buổi hẹn *
+                </label>
+                <input
+                  required
+                  value={editForm.title}
+                  onChange={(e) => setEditForm({ ...editForm, title: e.target.value })}
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-[#C02135]"
+                />
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-700">
+                    Thời gian *
+                  </label>
+                  <input
+                    type="datetime-local"
+                    required
+                    value={editForm.startTime}
+                    onChange={(e) => setEditForm({ ...editForm, startTime: e.target.value })}
+                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-[#C02135]"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-700">Hình thức</label>
+                  <select
+                    value={editForm.mode}
+                    onChange={(e) =>
+                      setEditForm({ ...editForm, mode: e.target.value as AppointmentMode })
+                    }
+                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-[#C02135]"
+                  >
+                    <option value="ONLINE">ONLINE</option>
+                    <option value="OFFLINE">OFFLINE</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700">
+                  {editForm.mode === 'ONLINE' ? 'Link Meeting' : 'Địa điểm phòng họp'} *
+                </label>
+                <input
+                  required
+                  value={editForm.locationOrLink}
+                  onChange={(e) => setEditForm({ ...editForm, locationOrLink: e.target.value })}
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-[#C02135]"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700">
+                  Ghi chú nội dung
+                </label>
+                <textarea
+                  rows={4}
+                  value={editForm.notes}
+                  onChange={(e) => setEditForm({ ...editForm, notes: e.target.value })}
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-[#C02135]"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditTarget(null)}
+                  className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  className="rounded-xl bg-[#C02135] px-5 py-2 text-xs font-semibold text-white hover:bg-[#A11B2C]"
+                >
+                  Lưu thay đổi
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

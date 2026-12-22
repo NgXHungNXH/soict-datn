@@ -1,10 +1,21 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import {
   AppointmentsService,
   CreateAppointmentDto,
   RescheduleAppointmentDto,
   RespondRescheduleDto,
+  UpdateAppointmentDto,
 } from './appointments.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { AuthUser, CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -28,6 +39,20 @@ export class AppointmentsController {
   @Post()
   create(@Body() dto: CreateAppointmentDto, @CurrentUser() user: AuthUser) {
     return this.appointmentsService.create(dto, user);
+  }
+
+  @Patch(':id')
+  update(
+    @Param('id') id: string,
+    @Body() dto: UpdateAppointmentDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.appointmentsService.update(id, dto, user);
+  }
+
+  @Delete(':id')
+  remove(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.appointmentsService.remove(id, user);
   }
 
   @Patch(':id/confirm')
