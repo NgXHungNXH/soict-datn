@@ -16,7 +16,7 @@ export default function ProjectsPage() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [classes, setClasses] = useState<ProjectClass[]>([]);
   const [students, setStudents] = useState<User[]>([]);
-  const [activeTab, setActiveTab] = useState<ProjectType>('GROUP');
+  const [activeTab, setActiveTab] = useState<'ALL' | ProjectType>('ALL');
   const [selectedClassId, setSelectedClassId] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<'' | ProjectCategory>('');
   const [search, setSearch] = useState('');
@@ -62,7 +62,7 @@ export default function ProjectsPage() {
   }, [user, loadData]);
 
   const displayedProjects =
-    canCreate ? projects.filter((p) => p.type === activeTab) : projects;
+    canCreate && activeTab !== 'ALL' ? projects.filter((p) => p.type === activeTab) : projects;
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -133,7 +133,7 @@ export default function ProjectsPage() {
                 setNewProject((prev) => ({
                   ...prev,
                   classId: classes[0]?.id || '',
-                  type: activeTab,
+                  type: activeTab === 'ALL' ? 'GROUP' : activeTab,
                 }));
                 setShowCreate(true);
               }}
@@ -148,7 +148,18 @@ export default function ProjectsPage() {
         {/* Filter Bar + Tab View */}
         <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm lg:flex-row lg:items-center lg:justify-between">
           {canCreate ? (
-            <div className="inline-flex rounded-xl bg-slate-100 p-1">
+            <div className="inline-flex flex-wrap rounded-xl bg-slate-100 p-1">
+              <button
+                onClick={() => setActiveTab('ALL')}
+                className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition ${
+                  activeTab === 'ALL'
+                    ? 'bg-white text-indigo-700 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <FolderKanban className="h-4 w-4" />
+                Tất cả ({projects.length})
+              </button>
               <button
                 onClick={() => setActiveTab('INDIVIDUAL')}
                 className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition ${
@@ -158,7 +169,7 @@ export default function ProjectsPage() {
                 }`}
               >
                 <UserIcon className="h-4 w-4" />
-                Tab Cá nhân ({projects.filter((p) => p.type === 'INDIVIDUAL').length})
+                Cá nhân ({projects.filter((p) => p.type === 'INDIVIDUAL').length})
               </button>
               <button
                 onClick={() => setActiveTab('GROUP')}
@@ -169,7 +180,7 @@ export default function ProjectsPage() {
                 }`}
               >
                 <Users className="h-4 w-4" />
-                Tab Nhóm ({projects.filter((p) => p.type === 'GROUP').length})
+                Nhóm ({projects.filter((p) => p.type === 'GROUP').length})
               </button>
             </div>
           ) : (

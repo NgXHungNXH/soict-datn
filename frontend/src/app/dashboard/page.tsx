@@ -36,7 +36,7 @@ export default function DashboardPage() {
   const [overview, setOverview] = useState<Overview | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
-  const [tab, setTab] = useState<'INDIVIDUAL' | 'GROUP'>('GROUP');
+  const [tab, setTab] = useState<'ALL' | 'INDIVIDUAL' | 'GROUP'>('ALL');
 
   useEffect(() => {
     if (!user) return;
@@ -55,9 +55,8 @@ export default function DashboardPage() {
 
   const isAdvisor = user?.role === 'ADVISOR' || user?.role === 'ADMIN';
 
-  const filteredProjects = isAdvisor
-    ? projects.filter((p) => p.type === tab)
-    : projects;
+  const filteredProjects =
+    isAdvisor && tab !== 'ALL' ? projects.filter((p) => p.type === tab) : projects;
 
   const upcomingList = appointments.slice(0, 4);
 
@@ -163,8 +162,17 @@ export default function DashboardPage() {
                   ? 'Danh sách Hướng dẫn'
                   : 'Đồ án của tôi'}
               </h2>
-              {(user?.role === 'ADVISOR' || user?.role === 'ADMIN') && (
+              {isAdvisor && (
                 <div className="inline-flex rounded-xl bg-slate-100 p-1">
+                  <button
+                    onClick={() => setTab('ALL')}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                      tab === 'ALL' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600'
+                    }`}
+                  >
+                    <FolderKanban className="h-3.5 w-3.5" />
+                    Tất cả ({projects.length})
+                  </button>
                   <button
                     onClick={() => setTab('GROUP')}
                     className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
