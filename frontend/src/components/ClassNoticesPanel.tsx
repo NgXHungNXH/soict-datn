@@ -31,6 +31,7 @@ export function ClassNoticesPanel({
   projectTitle,
   classProjects,
   enrolledCount,
+  fixedType,
 }: {
   classId: string;
   isAdvisor: boolean;
@@ -38,17 +39,19 @@ export function ClassNoticesPanel({
   projectTitle?: string;
   classProjects?: { id: string; title: string; type: string }[];
   enrolledCount?: number;
+  fixedType?: ClassNoticeType;
 }) {
   const [notices, setNotices] = useState<ClassNotice[]>([]);
   const [loading, setLoading] = useState(true);
-  const [filterType, setFilterType] = useState<'ALL' | ClassNoticeType>('ALL');
+  const [filterType, setFilterType] = useState<'ALL' | ClassNoticeType>(fixedType || 'ALL');
+  const [scopeFilter, setScopeFilter] = useState<'ALL' | 'CLASS' | 'PROJECT'>('ALL');
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [detailNotice, setDetailNotice] = useState<ClassNotice | null>(null);
 
   // Advisor create modal
   const [showCreate, setShowCreate] = useState(false);
   const [createForm, setCreateForm] = useState({
-    type: 'SUBMISSION_REQ' as ClassNoticeType,
+    type: (fixedType || 'SUBMISSION_REQ') as ClassNoticeType,
     targetProjectId: projectId || '',
     title: '',
     content: '',
@@ -84,10 +87,26 @@ export function ClassNoticesPanel({
     if (classId) loadNotices();
   }, [classId, loadNotices]);
 
+  useEffect(() => {
+    if (fixedType) {
+      setFilterType(fixedType);
+      setCreateForm((prev) => ({ ...prev, type: fixedType }));
+    }
+  }, [fixedType]);
+
+  const effectiveType = fixedType || filterType;
+  const isMaterialOnly = fixedType === 'MATERIAL';
+
+  const typeScoped = useMemo(() => {
+    if (effectiveType === 'ALL') return notices;
+    return notices.filter((n) => n.type === effectiveType);
+  }, [notices, effectiveType]);
+
   const filtered = useMemo(() => {
-    if (filterType === 'ALL') return notices;
-    return notices.filter((n) => n.type === filterType);
-  }, [notices, filterType]);
+    if (scopeFilter === 'CLASS') return typeScoped.filter((n) => !n.projectId);
+    if (scopeFilter === 'PROJECT') return typeScoped.filter((n) => Boolean(n.projectId));
+    return typeScoped;
+  }, [typeScoped, scopeFilter]);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -115,7 +134,7 @@ export function ClassNoticesPanel({
       );
       setShowCreate(false);
       setCreateForm({
-        type: 'SUBMISSION_REQ',
+        type: fixedType || 'SUBMISSION_REQ',
         targetProjectId: projectId || '',
         title: '',
         content: '',
@@ -173,42 +192,80 @@ export function ClassNoticesPanel({
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-xl bg-slate-200/70 p-1">
-          {(
-            [
-              { id: 'ALL', label: `Tất cả (${notices.length})` },
-              {
-                id: 'SUBMISSION_REQ',
-                label: `Lịch nộp yêu cầu (${notices.filter((n) => n.type === 'SUBMISSION_REQ').length})`,
-              },
-              {
-                id: 'MATERIAL',
-                label: `Tài liệu tham khảo (${notices.filter((n) => n.type === 'MATERIAL').length})`,
-              },
-            ] as const
-          ).map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => setFilterType(tab.id)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                filterType === tab.id ? 'bg-white text-[#A11B2C] shadow-sm' : 'text-slate-600'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
+        {fixedType ? (
+          <div className="inline-flex rounded-xl bg-slate-200/70 p-1">
+            {(
+              [
+                { id: 'ALL', label: `Tất cả (${typeScoped.length})` },
+                {
+                  id: 'CLASS',
+                  label: `Chung cả lớp (${typeScoped.filter((n) => !n.projectId).length})`,
+                },
+                {
+                  id: 'PROJECT',
+                  label: `Riêng đồ án (${typeScoped.filter((n) => Boolean(n.projectId)).length})`,
+                },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                onClick={() => setScopeFilter(tab.id)}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  scopeFilter === tab.id ? 'bg-white text-[#A11B2C] shadow-sm' : 'text-slate-600'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div className="inline-flex rounded-xl bg-slate-200/70 p-1">
+            {(
+              [
+                { id: 'ALL', label: `Tất cả (${notices.length})` },
+                {
+                  id: 'SUBMISSION_REQ',
+                  label: `Yêu cầu nộp bài (${notices.filter((n) => n.type === 'SUBMISSION_REQ').length})`,
+                },
+                {
+                  id: 'MATERIAL',
+                  label: `Tài liệu tham khảo (${notices.filter((n) => n.type === 'MATERIAL').length})`,
+                },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                onClick={() => setFilterType(tab.id)}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  filterType === tab.id ? 'bg-white text-[#A11B2C] shadow-sm' : 'text-slate-600'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        )}
 
         {isAdvisor && (
           <button
             onClick={() => {
-              setCreateForm((prev) => ({ ...prev, targetProjectId: projectId || '' }));
+              setCreateForm((prev) => ({
+                ...prev,
+                type: fixedType || prev.type,
+                targetProjectId: projectId || '',
+              }));
               setShowCreate(true);
             }}
             className="inline-flex items-center gap-1.5 rounded-xl bg-[#C02135] px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-[#A11B2C]"
           >
             <Plus className="h-4 w-4" />
-            {projectId ? 'Giao yêu cầu / Gửi tài liệu' : 'Giao yêu cầu / Gửi tài liệu lớp'}
+            {fixedType === 'MATERIAL'
+              ? 'Gửi tài liệu tham khảo'
+              : fixedType === 'SUBMISSION_REQ'
+                ? 'Tạo yêu cầu nộp bài'
+                : projectId
+                  ? 'Giao yêu cầu / Gửi tài liệu'
+                  : 'Giao yêu cầu / Gửi tài liệu lớp'}
           </button>
         )}
       </div>
@@ -219,25 +276,31 @@ export function ClassNoticesPanel({
             <thead className="bg-slate-50 text-[11px] uppercase text-slate-500">
               <tr>
                 <th className="w-12 px-4 py-3 text-center">STT</th>
-                <th className="px-4 py-3">Loại</th>
+                <th className="px-4 py-3">{fixedType ? 'Phạm vi' : 'Loại'}</th>
                 <th className="px-4 py-3">Tiêu đề &amp; Nội dung</th>
-                <th className="px-4 py-3">Hạn nộp</th>
+                {!isMaterialOnly && <th className="px-4 py-3">Hạn nộp</th>}
                 <th className="px-4 py-3">Tệp của GVHD</th>
-                <th className="px-4 py-3">{isAdvisor ? 'Đã nộp' : 'Trạng thái nộp'}</th>
+                {!isMaterialOnly && (
+                  <th className="px-4 py-3">{isAdvisor ? 'Đã nộp' : 'Trạng thái nộp'}</th>
+                )}
                 <th className="px-5 py-3 text-right">Thao tác</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="px-6 py-10 text-center text-slate-400">
-                    Đang tải danh sách yêu cầu &amp; tài liệu...
+                  <td colSpan={isMaterialOnly ? 5 : 7} className="px-6 py-10 text-center text-slate-400">
+                    Đang tải danh sách...
                   </td>
                 </tr>
               ) : filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-6 py-10 text-center text-slate-400">
-                    Chưa có lịch nộp yêu cầu hoặc tài liệu chung nào.
+                  <td colSpan={isMaterialOnly ? 5 : 7} className="px-6 py-10 text-center text-slate-400">
+                    {fixedType === 'MATERIAL'
+                      ? 'Chưa có tài liệu tham khảo nào.'
+                      : fixedType === 'SUBMISSION_REQ'
+                        ? 'Chưa có yêu cầu nộp bài nào.'
+                        : 'Chưa có yêu cầu nộp bài hoặc tài liệu tham khảo nào.'}
                   </td>
                 </tr>
               ) : (
@@ -295,22 +358,24 @@ export function ClassNoticesPanel({
                             Đăng lúc {formatDateTime(item.createdAt)}
                           </div>
                         </td>
-                        <td className="px-4 py-3.5 text-[11px]">
-                          {isReq && item.dueDate ? (
-                            <div>
-                              <div className="font-semibold text-slate-800">
-                                {formatDateTime(item.dueDate)}
+                        {!isMaterialOnly && (
+                          <td className="px-4 py-3.5 text-[11px]">
+                            {isReq && item.dueDate ? (
+                              <div>
+                                <div className="font-semibold text-slate-800">
+                                  {formatDateTime(item.dueDate)}
+                                </div>
+                                {isOverdue && (!mySub || isAdvisor) && (
+                                  <span className="mt-0.5 inline-flex rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-700">
+                                    Đã quá hạn
+                                  </span>
+                                )}
                               </div>
-                              {isOverdue && (!mySub || isAdvisor) && (
-                                <span className="mt-0.5 inline-flex rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-700">
-                                  Đã quá hạn
-                                </span>
-                              )}
-                            </div>
-                          ) : (
-                            <span className="text-slate-400">—</span>
-                          )}
-                        </td>
+                            ) : (
+                              <span className="text-slate-400">—</span>
+                            )}
+                          </td>
+                        )}
                         <td className="px-4 py-3.5" onClick={(e) => e.stopPropagation()}>
                           {item.fileUrl ? (
                             <a
@@ -328,7 +393,8 @@ export function ClassNoticesPanel({
                             <span className="text-slate-400">—</span>
                           )}
                         </td>
-                        <td className="px-4 py-3.5">
+                        {!isMaterialOnly && (
+                          <td className="px-4 py-3.5">
                           {!isReq ? (
                             <span className="text-[11px] text-slate-400">Xem / Tải về</span>
                           ) : isAdvisor ? (
@@ -363,6 +429,7 @@ export function ClassNoticesPanel({
                             </span>
                           )}
                         </td>
+                        )}
                         <td
                           className="px-5 py-3.5 text-right"
                           onClick={(e) => e.stopPropagation()}
@@ -674,7 +741,11 @@ export function ClassNoticesPanel({
           <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl sm:p-7">
             <div className="mb-5 flex items-center justify-between">
               <h2 className="text-lg font-bold text-slate-900">
-                Giao yêu cầu nộp bài / Gửi tài liệu
+                {fixedType === 'MATERIAL'
+                  ? 'Gửi tài liệu tham khảo'
+                  : fixedType === 'SUBMISSION_REQ'
+                    ? 'Tạo yêu cầu nộp bài'
+                    : 'Giao yêu cầu nộp bài / Gửi tài liệu'}
               </h2>
               <button
                 onClick={() => setShowCreate(false)}
@@ -733,37 +804,39 @@ export function ClassNoticesPanel({
                   </select>
                 )}
               </div>
-              <div>
-                <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                  Loại thông báo *
-                </label>
-                <div className="grid grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => setCreateForm({ ...createForm, type: 'SUBMISSION_REQ' })}
-                    className={`flex items-center justify-center gap-2 rounded-xl border-2 px-3 py-2.5 text-xs font-bold transition ${
-                      createForm.type === 'SUBMISSION_REQ'
-                        ? 'border-[#C02135] bg-[#FDF2F4] text-[#8C1524]'
-                        : 'border-slate-200 text-slate-600'
-                    }`}
-                  >
-                    <CalendarClock className="h-4 w-4" />
-                    Lịch nộp yêu cầu (có hạn nộp)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCreateForm({ ...createForm, type: 'MATERIAL', dueDate: '' })}
-                    className={`flex items-center justify-center gap-2 rounded-xl border-2 px-3 py-2.5 text-xs font-bold transition ${
-                      createForm.type === 'MATERIAL'
-                        ? 'border-[#C02135] bg-[#FDF2F4] text-[#8C1524]'
-                        : 'border-slate-200 text-slate-600'
-                    }`}
-                  >
-                    <BookOpen className="h-4 w-4" />
-                    Tài liệu tham khảo chung
-                  </button>
+              {!fixedType && (
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                    Loại thông báo *
+                  </label>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setCreateForm({ ...createForm, type: 'SUBMISSION_REQ' })}
+                      className={`flex items-center justify-center gap-2 rounded-xl border-2 px-3 py-2.5 text-xs font-bold transition ${
+                        createForm.type === 'SUBMISSION_REQ'
+                          ? 'border-[#C02135] bg-[#FDF2F4] text-[#8C1524]'
+                          : 'border-slate-200 text-slate-600'
+                      }`}
+                    >
+                      <CalendarClock className="h-4 w-4" />
+                      Yêu cầu nộp bài (có hạn nộp)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCreateForm({ ...createForm, type: 'MATERIAL', dueDate: '' })}
+                      className={`flex items-center justify-center gap-2 rounded-xl border-2 px-3 py-2.5 text-xs font-bold transition ${
+                        createForm.type === 'MATERIAL'
+                          ? 'border-[#C02135] bg-[#FDF2F4] text-[#8C1524]'
+                          : 'border-slate-200 text-slate-600'
+                      }`}
+                    >
+                      <BookOpen className="h-4 w-4" />
+                      Tài liệu tham khảo
+                    </button>
+                  </div>
                 </div>
-              </div>
+              )}
 
               <div>
                 <label className="mb-1.5 block text-xs font-semibold text-slate-700">

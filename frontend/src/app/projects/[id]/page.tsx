@@ -7,6 +7,7 @@ import {
   ArrowLeft,
   Award,
   BarChart3,
+  BookOpen,
   Calendar,
   CalendarClock,
   FileArchive,
@@ -35,7 +36,8 @@ import type { MemberRole, Project, User } from '@/lib/types';
 type TabKey =
   | 'kanban'
   | 'reports'
-  | 'notices'
+  | 'requirements'
+  | 'materials'
   | 'grades'
   | 'documents'
   | 'appointments'
@@ -50,13 +52,15 @@ export default function ProjectDetailPage() {
   const { user } = useAuth();
   const [project, setProject] = useState<Project | null>(null);
   const [activeTab, setActiveTab] = useState<TabKey>(() => {
-    const q = searchParams?.get('tab') as TabKey | null;
+    const q = searchParams?.get('tab');
+    if (q === 'notices') return 'requirements';
     if (
       q &&
       [
         'kanban',
         'reports',
-        'notices',
+        'requirements',
+        'materials',
         'grades',
         'documents',
         'appointments',
@@ -65,7 +69,7 @@ export default function ProjectDetailPage() {
         'members',
       ].includes(q)
     ) {
-      return q;
+      return q as TabKey;
     }
     return 'kanban';
   });
@@ -98,14 +102,20 @@ export default function ProjectDetailPage() {
     if (user && projectId) loadProject();
   }, [user, projectId, loadProject]);
 
-  const queryTab = searchParams?.get('tab') as TabKey | null;
+  const queryTab = searchParams?.get('tab');
   useEffect(() => {
+    if (!queryTab) return;
+    if (queryTab === 'notices') {
+      setActiveTab('requirements');
+      loadProject();
+      return;
+    }
     if (
-      queryTab &&
       [
         'kanban',
         'reports',
-        'notices',
+        'requirements',
+        'materials',
         'grades',
         'documents',
         'appointments',
@@ -114,7 +124,7 @@ export default function ProjectDetailPage() {
         'members',
       ].includes(queryTab)
     ) {
-      setActiveTab(queryTab);
+      setActiveTab(queryTab as TabKey);
       loadProject();
     }
   }, [queryTab, loadProject]);
@@ -227,7 +237,8 @@ export default function ProjectDetailPage() {
       icon: Kanban,
     },
     { key: 'reports', label: 'Báo cáo tuần', icon: FileText },
-    { key: 'notices', label: 'Yêu cầu & Tài liệu lớp', icon: CalendarClock },
+    { key: 'requirements', label: 'Yêu cầu nộp bài', icon: CalendarClock },
+    { key: 'materials', label: 'Tài liệu tham khảo', icon: BookOpen },
     {
       key: 'grades',
       label: user.role === 'STUDENT' ? 'Điểm đồ án' : 'Chấm điểm',
@@ -338,12 +349,22 @@ export default function ProjectDetailPage() {
           <KanbanBoard project={project} user={user} onProgressChange={handleProgressChange} />
         )}
         {activeTab === 'reports' && <WeeklyReportsTab project={project} user={user} />}
-        {activeTab === 'notices' && (
+        {activeTab === 'requirements' && (
           <ClassNoticesPanel
             classId={project.classId}
             isAdvisor={user.role === 'ADMIN' || project.advisorId === user.id}
             projectId={project.id}
             projectTitle={project.title}
+            fixedType="SUBMISSION_REQ"
+          />
+        )}
+        {activeTab === 'materials' && (
+          <ClassNoticesPanel
+            classId={project.classId}
+            isAdvisor={user.role === 'ADMIN' || project.advisorId === user.id}
+            projectId={project.id}
+            projectTitle={project.title}
+            fixedType="MATERIAL"
           />
         )}
         {activeTab === 'grades' && <ProjectGradesTab project={project} user={user} />}

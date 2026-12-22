@@ -50,7 +50,14 @@ import type {
   TopicRegistration,
 } from '@/lib/types';
 
-type TabKey = 'exercises' | 'topics' | 'registrations' | 'projects' | 'reports' | 'notices';
+type TabKey =
+  | 'exercises'
+  | 'topics'
+  | 'registrations'
+  | 'projects'
+  | 'reports'
+  | 'requirements'
+  | 'materials';
 
 export default function ClassWorkspacePage() {
   const params = useParams();
@@ -64,9 +71,21 @@ export default function ClassWorkspacePage() {
   const [topics, setTopics] = useState<TopicProposal[]>([]);
   const [registrations, setRegistrations] = useState<TopicRegistration[]>([]);
   const [activeTab, setActiveTab] = useState<TabKey>(() => {
-    const q = searchParams?.get('tab') as TabKey | null;
-    if (q && ['exercises', 'topics', 'registrations', 'projects', 'reports', 'notices'].includes(q)) {
-      return q;
+    const q = searchParams?.get('tab');
+    if (q === 'notices') return 'requirements';
+    if (
+      q &&
+      [
+        'exercises',
+        'topics',
+        'registrations',
+        'projects',
+        'reports',
+        'requirements',
+        'materials',
+      ].includes(q)
+    ) {
+      return q as TabKey;
     }
     return 'registrations';
   });
@@ -175,10 +194,26 @@ export default function ClassWorkspacePage() {
   }, [loadAll]);
 
   // Sync tab & refresh data when navigating via notification deep-links (?tab=...)
-  const queryTab = searchParams?.get('tab') as TabKey | null;
+  const queryTab = searchParams?.get('tab');
   useEffect(() => {
-    if (queryTab && ['exercises', 'topics', 'registrations', 'projects', 'reports', 'notices'].includes(queryTab)) {
-      setActiveTab(queryTab);
+    if (!queryTab) return;
+    if (queryTab === 'notices') {
+      setActiveTab('requirements');
+      loadAll();
+      return;
+    }
+    if (
+      [
+        'exercises',
+        'topics',
+        'registrations',
+        'projects',
+        'reports',
+        'requirements',
+        'materials',
+      ].includes(queryTab)
+    ) {
+      setActiveTab(queryTab as TabKey);
       loadAll();
     }
   }, [queryTab, loadAll]);
@@ -556,9 +591,14 @@ export default function ClassWorkspacePage() {
         ]
       : []),
     {
-      key: 'notices',
-      label: 'Yêu cầu & Tài liệu chung',
+      key: 'requirements',
+      label: 'Yêu cầu nộp bài',
       icon: CalendarClock,
+    },
+    {
+      key: 'materials',
+      label: 'Tài liệu tham khảo',
+      icon: BookOpen,
     },
   ];
 
@@ -1423,11 +1463,27 @@ export default function ClassWorkspacePage() {
             </div>
           </div>
         )}
-        {/* ==================== TAB 5: CLASS NOTICES & SHARED MATERIALS ==================== */}
-        {activeTab === 'notices' && (
+        {/* ==================== TAB: YÊU CẦU NỘP BÀI ==================== */}
+        {activeTab === 'requirements' && (
           <ClassNoticesPanel
             classId={cls.id}
             isAdvisor={isAdvisor}
+            fixedType="SUBMISSION_REQ"
+            classProjects={workspace.approvedProjects.map((p) => ({
+              id: p.id,
+              title: p.title,
+              type: p.type,
+            }))}
+            enrolledCount={workspace.enrolledStudents.length}
+          />
+        )}
+
+        {/* ==================== TAB: TÀI LIỆU THAM KHẢO ==================== */}
+        {activeTab === 'materials' && (
+          <ClassNoticesPanel
+            classId={cls.id}
+            isAdvisor={isAdvisor}
+            fixedType="MATERIAL"
             classProjects={workspace.approvedProjects.map((p) => ({
               id: p.id,
               title: p.title,

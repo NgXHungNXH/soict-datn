@@ -111,9 +111,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       CLASS_PHASE_CHANGED: 'topics',
       REGISTRATION_SUBMITTED: 'registrations',
       REGISTRATION_REJECTED: 'registrations',
-      CLASS_SUBMISSION_REQ: 'notices',
-      CLASS_MATERIAL: 'notices',
-      CLASS_NOTICE_SUBMITTED: 'notices',
+      CLASS_SUBMISSION_REQ: 'requirements',
+      CLASS_MATERIAL: 'materials',
+      CLASS_NOTICE_SUBMITTED: 'requirements',
     };
 
     const projectTabByType: Record<string, string> = {
@@ -123,9 +123,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       APPOINTMENT_CONFIRMED: 'appointments',
       APPOINTMENT_RESCHEDULE: 'appointments',
       APPOINTMENT_REMINDER: 'appointments',
-      CLASS_SUBMISSION_REQ: 'notices',
-      CLASS_MATERIAL: 'notices',
-      CLASS_NOTICE_SUBMITTED: 'notices',
+      CLASS_SUBMISSION_REQ: 'requirements',
+      CLASS_MATERIAL: 'materials',
+      CLASS_NOTICE_SUBMITTED: 'requirements',
       TASK_ASSIGNED: 'kanban',
       TASK_REVIEW: 'kanban',
       CHAT_MESSAGE: 'chat',
