@@ -110,6 +110,7 @@ export default function ClassWorkspacePage() {
     leaderId: '',
   });
   const [regFile, setRegFile] = useState<File | null>(null);
+  const [detailReg, setDetailReg] = useState<TopicRegistration | null>(null);
 
   // Advisor registration review state
   const [reviewingRegId, setReviewingRegId] = useState<string | null>(null);
@@ -1144,14 +1145,20 @@ export default function ClassWorkspacePage() {
                     ) : (
                       filteredRegistrations.map((reg, index) => (
                         <React.Fragment key={reg.id}>
-                          <tr className="hover:bg-slate-50/80">
+                          <tr
+                            onClick={() => {
+                              setDetailReg(reg);
+                              setReviewComment('');
+                            }}
+                            className="cursor-pointer transition hover:bg-[#FDF2F4]/40"
+                          >
                             <td className="px-4 py-3.5 text-center font-mono font-semibold text-slate-500">
                               {index + 1}
                             </td>
                             <td className="max-w-md px-4 py-3.5">
                               <div className="font-bold text-slate-900">{reg.title}</div>
                               {reg.description && (
-                                <div className="mt-0.5 text-[11px] text-slate-500">
+                                <div className="mt-0.5 line-clamp-2 text-[11px] text-slate-500">
                                   {reg.description}
                                 </div>
                               )}
@@ -1160,6 +1167,7 @@ export default function ClassWorkspacePage() {
                                   href={`${BACKEND_URL}${reg.fileUrl}`}
                                   target="_blank"
                                   rel="noreferrer"
+                                  onClick={(e) => e.stopPropagation()}
                                   className="mt-1.5 inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50/70 px-2 py-0.5 text-[11px] font-medium text-indigo-700 hover:bg-indigo-100"
                                 >
                                   <Paperclip className="h-3 w-3" />
@@ -1238,7 +1246,10 @@ export default function ClassWorkspacePage() {
                                     : 'Chờ GVHD duyệt'}
                               </span>
                             </td>
-                            <td className="px-5 py-3.5 text-right">
+                            <td
+                              className="px-5 py-3.5 text-right"
+                              onClick={(e) => e.stopPropagation()}
+                            >
                               <div className="inline-flex items-center justify-end gap-1.5">
                                 {reg.project && (
                                   <Link
@@ -1692,6 +1703,205 @@ export default function ClassWorkspacePage() {
                 >
                   Chọn đề tài này (Điền phiếu ĐK)
                 </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MODAL: REGISTRATION DETAIL (ZOOM VIEW) ==================== */}
+      {detailReg && (
+        <div
+          onClick={() => setDetailReg(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl sm:p-7"
+          >
+            <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                      detailReg.status === 'APPROVED'
+                        ? 'bg-emerald-100 text-emerald-700'
+                        : detailReg.status === 'REJECTED'
+                          ? 'bg-rose-100 text-rose-700'
+                          : 'bg-amber-100 text-amber-700'
+                    }`}
+                  >
+                    {detailReg.status === 'APPROVED'
+                      ? 'Đã duyệt → Đồ án'
+                      : detailReg.status === 'REJECTED'
+                        ? 'Từ chối / Cần sửa'
+                        : 'Chờ GVHD duyệt'}
+                  </span>
+                  <span
+                    className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                      detailReg.projectType === 'GROUP'
+                        ? 'bg-violet-100 text-violet-700'
+                        : 'bg-amber-100 text-amber-700'
+                    }`}
+                  >
+                    {detailReg.projectType === 'GROUP' ? 'Đồ án Nhóm' : 'Đồ án Cá nhân'}
+                  </span>
+                  <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                    {detailReg.isCustomTopic ? 'SV tự đề xuất' : 'Từ danh sách GVHD'}
+                  </span>
+                </div>
+                <h2 className="mt-2.5 text-xl font-bold text-slate-900">{detailReg.title}</h2>
+                <div className="mt-1 text-xs text-slate-500">
+                  Người gửi: <b className="text-slate-800">{detailReg.submittedBy.fullName}</b> (
+                  {detailReg.submittedBy.studentCode}) • {formatDateTime(detailReg.createdAt)}
+                </div>
+              </div>
+              <button
+                onClick={() => setDetailReg(null)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="mt-5 space-y-5">
+              {detailReg.members && detailReg.members.length > 0 && (
+                <div>
+                  <div className="mb-1.5 text-xs font-bold uppercase tracking-wide text-slate-400">
+                    Thành viên đăng ký ({detailReg.members.length})
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {detailReg.members.map((m) => (
+                      <span
+                        key={m.id}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#f9d0d7] bg-[#FDF2F4] px-3 py-1.5 text-xs font-semibold text-[#8C1524]"
+                      >
+                        {m.fullName}
+                        {m.studentCode ? (
+                          <span className="font-mono text-[11px] text-slate-500">
+                            ({m.studentCode})
+                          </span>
+                        ) : null}
+                        {detailReg.projectType === 'GROUP' && m.id === detailReg.leaderId && (
+                          <span className="rounded bg-[#C02135] px-1.5 py-0.5 text-[10px] font-bold text-white">
+                            Leader
+                          </span>
+                        )}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <div className="mb-1.5 text-xs font-bold uppercase tracking-wide text-slate-400">
+                  Mô tả mục tiêu / Yêu cầu đề tài
+                </div>
+                <div className="min-h-[110px] whitespace-pre-line rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm leading-relaxed text-slate-800">
+                  {detailReg.description || 'Không có mô tả chi tiết.'}
+                </div>
+              </div>
+
+              {detailReg.fileUrl && (
+                <div>
+                  <div className="mb-1.5 text-xs font-bold uppercase tracking-wide text-slate-400">
+                    Tệp đề cương / Tài liệu đính kèm
+                  </div>
+                  <a
+                    href={`${BACKEND_URL}${detailReg.fileUrl}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm transition hover:border-[#C02135] hover:bg-[#FDF2F4]/40"
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <Paperclip className="h-4 w-4 shrink-0 text-[#C02135]" />
+                      <span className="truncate font-semibold text-slate-800">
+                        {detailReg.fileName || 'Tải tệp đề cương'}
+                      </span>
+                      {detailReg.fileSize ? (
+                        <span className="shrink-0 text-xs text-slate-400">
+                          ({formatFileSize(detailReg.fileSize)})
+                        </span>
+                      ) : null}
+                    </div>
+                    <span className="shrink-0 rounded-lg bg-[#FDF2F4] px-3 py-1.5 text-xs font-semibold text-[#A11B2C]">
+                      Tải về
+                    </span>
+                  </a>
+                </div>
+              )}
+
+              {detailReg.advisorComment && (
+                <div
+                  className={`rounded-xl p-4 text-xs ${
+                    detailReg.status === 'REJECTED'
+                      ? 'border border-rose-200 bg-rose-50 text-rose-800'
+                      : 'border border-emerald-200 bg-emerald-50 text-emerald-800'
+                  }`}
+                >
+                  <b>Nhận xét của GVHD:</b> {detailReg.advisorComment}
+                </div>
+              )}
+
+              {isAdvisor && detailReg.status === 'PENDING' && (
+                <div className="space-y-3 rounded-xl border border-[#f9d0d7] bg-[#FDF2F4]/50 p-4">
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Nhận xét / Lý do xét duyệt (tùy chọn khi duyệt, nên nhập khi từ chối)
+                  </label>
+                  <input
+                    value={reviewComment}
+                    onChange={(e) => setReviewComment(e.target.value)}
+                    placeholder="Nhập nhận xét gửi tới sinh viên..."
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#C02135]"
+                  />
+                </div>
+              )}
+            </div>
+
+            <div className="mt-6 flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4">
+              <button
+                type="button"
+                onClick={() => setDetailReg(null)}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+              >
+                Đóng
+              </button>
+              {detailReg.project && (
+                <Link
+                  href={`/projects/${detailReg.project.id}`}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+                >
+                  <FolderKanban className="h-3.5 w-3.5" />
+                  Mở Đồ án
+                </Link>
+              )}
+              {isAdvisor && detailReg.status === 'PENDING' && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const id = detailReg.id;
+                      setDetailReg(null);
+                      handleReviewRegistration(id, false);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700"
+                  >
+                    <XCircle className="h-3.5 w-3.5" />
+                    Từ chối
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const id = detailReg.id;
+                      setDetailReg(null);
+                      handleReviewRegistration(id, true);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    Duyệt &amp; Tạo Đồ án
+                  </button>
+                </>
               )}
             </div>
           </div>
